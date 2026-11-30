@@ -1,4 +1,5 @@
 using GravityRoguelike.Combat;
+using GravityRoguelike.Progression;
 using UnityEngine;
 
 namespace GravityRoguelike.Items
@@ -64,9 +65,10 @@ namespace GravityRoguelike.Items
             }
         }
 
-        /// <summary>Removes all item bonuses, e.g. when a new run starts.</summary>
+        /// <summary>Removes all item bonuses and the XP level, e.g. when a new run starts.</summary>
         public static void ResetUpgrades(PlayerController2D player)
         {
+            PlayerExperience.Reset();
             if (player == null) return;
             Health health = player.GetComponent<Health>();
             if (health != null) health.ResetMaxHealth();
