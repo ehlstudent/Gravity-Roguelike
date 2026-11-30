@@ -69,6 +69,7 @@ namespace GravityRoguelike.Items
         public static void ResetUpgrades(PlayerController2D player)
         {
             PlayerExperience.Reset();
+            PlayerUpgrades.Reset();
             if (player == null) return;
             Health health = player.GetComponent<Health>();
             if (health != null) health.ResetMaxHealth();

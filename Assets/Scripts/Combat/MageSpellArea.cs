@@ -62,7 +62,7 @@ namespace GravityRoguelike.Combat
                 Vector2 hit = target.ClosestPoint(owner.position);
                 if (Physics2D.Linecast(owner.position, hit, blockingLayers)) continue;
                 hitTargets.Add(health);
-                health.TakeDamage(new DamageInfo { amount = damage, sourcePosition = owner.position });
+                health.TakeDamage(new DamageInfo { amount = damage + Progression.PlayerUpgrades.BonusDamage, sourcePosition = owner.position }); // + level-up Strength
             }
         }
 
