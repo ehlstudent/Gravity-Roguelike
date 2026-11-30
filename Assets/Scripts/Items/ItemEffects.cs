@@ -27,9 +27,7 @@ namespace GravityRoguelike.Items
                 case ItemType.MaxHealthCrystal:
                 {
                     Health health = FindHealth(player);
-                    if (health == null) return false;
-                    health.AddMaxHealth(MaxHealthBonus);
-                    return true;
+                    return health != null && health.AddMaxHealth(MaxHealthBonus); // Stays on the floor at 10 hearts.
                 }
                 case ItemType.DamageShard:
                 {

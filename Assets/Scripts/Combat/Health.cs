@@ -14,7 +14,10 @@ namespace GravityRoguelike.Combat
     /// <summary>One receiver per target; child colliders share this health pool.</summary>
     public class Health : MonoBehaviour
     {
-        [SerializeField, Min(1)] private int maxHealth = 3;
+        /// <summary>Upper limit for max health (also the number of hearts the HUD can show).</summary>
+        public const int MaxHealthCap = 10;
+
+        [SerializeField, Range(1, MaxHealthCap)] private int maxHealth = 3;
         [Tooltip("Seconds of immunity after a hit. 0 for enemies, ~1 for the player.")]
         [SerializeField, Min(0f)] private float invincibilityDuration = 0f;
         [Tooltip("Untick if the owner handles its own death (animation, drops).")]
@@ -90,12 +93,18 @@ namespace GravityRoguelike.Combat
             return true;
         }
 
-        /// <summary>Raises the maximum and heals by the same amount (item: Max-HP-Kristall).</summary>
-        public void AddMaxHealth(int amount)
+        /// <summary>
+        /// Raises the maximum (up to MaxHealthCap) and heals by the same amount (item: Max-HP-Kristall).
+        /// Returns false when the cap is already reached.
+        /// </summary>
+        public bool AddMaxHealth(int amount)
         {
             if (amount <= 0) throw new ArgumentOutOfRangeException(nameof(amount));
-            maxHealth += amount;
-            CurrentHealth = Mathf.Min(maxHealth, CurrentHealth + amount);
+            if (maxHealth >= MaxHealthCap) return false;
+            int added = Mathf.Min(amount, MaxHealthCap - maxHealth);
+            maxHealth += added;
+            CurrentHealth = Mathf.Min(maxHealth, CurrentHealth + added);
+            return true;
         }
 
         /// <summary>Removes item bonuses, e.g. for a new run.</summary>

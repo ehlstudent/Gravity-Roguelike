@@ -276,7 +276,7 @@ namespace GravityRoguelike.World
                     : $"Room {index + 1}: reach the purple portal";
                 if (!goal.Complete) stage += "\nRoute from entry: " + roomTurns[index];
             }
-            GUI.Box(new Rect(12, 12, 430, 86), $"{status}\n{stage}\nA/D: Move    Space: Jump    Q/E: Rotate gravity    R: New run");
+            GUI.Box(new Rect(12, 70, 430, 86), $"{status}\n{stage}\nA/D: Move    Space: Jump    Q/E: Rotate gravity    R: New run");
         }
 
         private static string TurnKeys(GravityEndpointPlacementResult leg)
