@@ -82,7 +82,8 @@ namespace GravityRoguelike.Combat
             Health health = other.GetComponentInParent<Health>();
             // Renderer visibility is checked against the gameplay camera, never Scene-view isVisible.
             if (health != null && IsPointInView(viewCamera, point, 0f) && IsTargetVisible(viewCamera, health))
-                health.TakeDamage(new DamageInfo { amount = damage, sourcePosition = owner.position });
+                // Only the player fires these (bow arrows and mage orbs), so the level-up Strength bonus applies.
+                health.TakeDamage(new DamageInfo { amount = damage + Progression.PlayerUpgrades.BonusDamage, sourcePosition = owner.position });
             Despawn();
         }
 

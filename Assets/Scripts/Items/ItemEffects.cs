@@ -1,4 +1,5 @@
 using GravityRoguelike.Combat;
+using GravityRoguelike.Progression;
 using UnityEngine;
 
 namespace GravityRoguelike.Items
@@ -27,9 +28,7 @@ namespace GravityRoguelike.Items
                 case ItemType.MaxHealthCrystal:
                 {
                     Health health = FindHealth(player);
-                    if (health == null) return false;
-                    health.AddMaxHealth(MaxHealthBonus);
-                    return true;
+                    return health != null && health.AddMaxHealth(MaxHealthBonus); // Stays on the floor at 10 hearts.
                 }
                 case ItemType.DamageShard:
                 {
@@ -66,9 +65,11 @@ namespace GravityRoguelike.Items
             }
         }
 
-        /// <summary>Removes all item bonuses, e.g. when a new run starts.</summary>
+        /// <summary>Removes all item bonuses and the XP level, e.g. when a new run starts.</summary>
         public static void ResetUpgrades(PlayerController2D player)
         {
+            PlayerExperience.Reset();
+            PlayerUpgrades.Reset();
             if (player == null) return;
             Health health = player.GetComponent<Health>();
             if (health != null) health.ResetMaxHealth();
