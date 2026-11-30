@@ -119,6 +119,40 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
+--- !u!114 &61009901
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 780976667}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 04781a87442246646baf92ad8260fdc2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemySpawner
+  enemies:
+  - prefab: {fileID: 4396646813977449455, guid: 62de1582462f458c85f6169c171fe450, type: 3}
+    count: 6
+  - prefab: {fileID: 4396646813977449455, guid: 3e06bc18564f4bb494b23edf28bf61a8, type: 3}
+    count: 3
+  minDistanceFromPlayer: 5
+  useFixedSeed: 1
+  seed: 1234
+  spawnOnStart: 0
+--- !u!114 &61009902
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 780976667}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 11fe711130ae76241a5fb0f4e147608c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RoomGrid
+  solid: {fileID: 2113198093}
 --- !u!1001 &704599038
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -145,7 +179,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 655915092440223000, guid: 77f55cced3e393a45ae4293e5d62b930, type: 3}
       propertyPath: m_LocalScale.x
-      value: 13.784039
+      value: 12.444445
       objectReference: {fileID: 0}
     - target: {fileID: 655915092440223000, guid: 77f55cced3e393a45ae4293e5d62b930, type: 3}
       propertyPath: m_LocalScale.y
@@ -205,7 +239,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6617318042683322622, guid: 77f55cced3e393a45ae4293e5d62b930, type: 3}
       propertyPath: m_Size.x
-      value: 30.324886
+      value: 27.377779
       objectReference: {fileID: 0}
     - target: {fileID: 6617318042683322622, guid: 77f55cced3e393a45ae4293e5d62b930, type: 3}
       propertyPath: m_Size.y
@@ -248,6 +282,9 @@ GameObject:
   - component: {fileID: 780976670}
   - component: {fileID: 780976669}
   - component: {fileID: 780976668}
+  - component: {fileID: 61009901}
+  - component: {fileID: 61009902}
+  - component: {fileID: 780976672}
   m_Layer: 0
   m_Name: Generated World Grid
   m_TagString: Untagged
@@ -280,8 +317,10 @@ MonoBehaviour:
   player: {fileID: 1294239387}
   portal: {fileID: 1564183637}
   goal: {fileID: 906798323}
-  itemSpawner: {fileID: 0}
+  itemSpawner: {fileID: 780976672}
   roomVisuals: {fileID: 1512341797}
+  enemySpawner: {fileID: 61009901}
+  enemyGrid: {fileID: 61009902}
 --- !u!114 &780976669
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -325,6 +364,28 @@ Transform:
   - {fileID: 1512341796}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &780976672
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 780976667}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 67ca0a10a0dc493459d9df8348d34a35, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GravityRoguelike.Items.ItemSpawner
+  heartSprite: {fileID: -3224682052510888474, guid: f46a7ed5f81451740b02b1db65c85345, type: 3}
+  maxHealthCrystalSprite: {fileID: -6375932032478222398, guid: 5578fb7ad557fa84aab1d571f2c78fc5, type: 3}
+  damageShardSprite: {fileID: -4930466443283878255, guid: d1b319cefc42a9f4b843e6570c074170, type: 3}
+  speedBootsSprite: {fileID: 6158556718056138069, guid: dfce8e142332e3144a8459d4067332e0, type: 3}
+  itemsPerRoom: 3
+  keepClearAroundEndpoints: 2
+  minItemSpacing: 4
+  pickupRadius: 0.35
+  itemScale: 3
+  sortingOrder: 5
 --- !u!1 &906798322
 GameObject:
   m_ObjectHideFlags: 0
@@ -783,6 +844,14 @@ PrefabInstance:
     - target: {fileID: 828011848938452685, guid: 22346b2b19e4e7f4a9c1ef82746a7bf4, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1602710818509431086, guid: 22346b2b19e4e7f4a9c1ef82746a7bf4, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 1602710818509431086, guid: 22346b2b19e4e7f4a9c1ef82746a7bf4, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 4696939339559477083, guid: 22346b2b19e4e7f4a9c1ef82746a7bf4, type: 3}
       propertyPath: m_Name

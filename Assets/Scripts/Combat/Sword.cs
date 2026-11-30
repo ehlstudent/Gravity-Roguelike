@@ -336,7 +336,7 @@ namespace GravityRoguelike.Combat
                 hitTargets.Add(health);
                 health.TakeDamage(new DamageInfo
                 {
-                    amount = damage,
+                    amount = damage + Progression.PlayerUpgrades.BonusDamage, // + level-up Strength
                     sourcePosition = wielder.position,
                     knockbackForce = knockback
                 });
