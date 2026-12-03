@@ -23,7 +23,11 @@ namespace GravityRoguelike.Combat
         [Tooltip("Untick if the owner handles its own death (animation, drops).")]
         [SerializeField] private bool deactivateOnDeath = true;
 
-        public int MaxHealth => maxHealth;
+        private int maxHealthOverride; // 0 = no override
+
+        // The override wins while it is active.
+        public int MaxHealth => maxHealthOverride > 0 ? maxHealthOverride : maxHealth;
+        public bool IsMaxHealthLocked => maxHealthOverride > 0;
         public int CurrentHealth { get; private set; }
         public bool IsDead => CurrentHealth == 0;
 
@@ -39,21 +43,23 @@ namespace GravityRoguelike.Combat
         /// </summary>
         public static event Action<Health, DamageInfo> AnyDamaged;
 
-        // Static events can survive between Play sessions in the editor (Reload Domain off).
+        /// <summary>Clears the static event, which can survive between Play sessions (Reload Domain off).</summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() => AnyDamaged = null;
 
         private int baseMaxHealth;
         private float invincibleUntil;   // Time.time until which hits are ignored
 
+        /// <summary>Remembers the starting max health, so bonuses can be removed later.</summary>
         private void Awake()
         {
             baseMaxHealth = maxHealth;
         }
 
+        /// <summary>Fills health and clears immunity whenever the object is enabled.</summary>
         private void OnEnable()
         {
-            CurrentHealth = Mathf.Max(1, maxHealth);
+            CurrentHealth = Mathf.Max(1, MaxHealth);
             invincibleUntil = 0f;         // fresh start after re-enabling
         }
 
@@ -87,19 +93,20 @@ namespace GravityRoguelike.Combat
         public bool Heal(int amount)
         {
             if (amount <= 0) throw new ArgumentOutOfRangeException(nameof(amount));
-            if (!isActiveAndEnabled || IsDead || CurrentHealth >= maxHealth) return false;
+            if (!isActiveAndEnabled || IsDead || CurrentHealth >= MaxHealth) return false;
 
-            CurrentHealth = Mathf.Min(maxHealth, CurrentHealth + amount);
+            CurrentHealth = Mathf.Min(MaxHealth, CurrentHealth + amount);
             return true;
         }
 
         /// <summary>
         /// Raises the maximum (up to MaxHealthCap) and heals by the same amount (item: Max-HP-Kristall).
-        /// Returns false when the cap is already reached.
+        /// Returns false when the cap is already reached or max health is locked.
         /// </summary>
         public bool AddMaxHealth(int amount)
         {
             if (amount <= 0) throw new ArgumentOutOfRangeException(nameof(amount));
+            if (IsMaxHealthLocked) return false;
             if (maxHealth >= MaxHealthCap) return false;
             int added = Mathf.Min(amount, MaxHealthCap - maxHealth);
             maxHealth += added;
@@ -112,7 +119,14 @@ namespace GravityRoguelike.Combat
         {
             if (baseMaxHealth <= 0) return; // Awake has not run yet: nothing to undo.
             maxHealth = baseMaxHealth;
-            CurrentHealth = Mathf.Min(CurrentHealth, maxHealth);
+            CurrentHealth = Mathf.Min(CurrentHealth, MaxHealth);
+        }
+
+        /// <summary>Locks max health to a fixed value. 0 removes the lock.</summary>
+        public void SetMaxHealthOverride(int value)
+        {
+            maxHealthOverride = Mathf.Clamp(value, 0, MaxHealthCap);
+            CurrentHealth = Mathf.Min(CurrentHealth, MaxHealth);
         }
     }
 }

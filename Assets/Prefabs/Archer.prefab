@@ -34,6 +34,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
+  - {fileID: 6170542818058628167}
   - {fileID: 7041827987657215878}
   - {fileID: 4549251533102448508}
   - {fileID: 8660206601299537763}
@@ -169,6 +170,9 @@ MonoBehaviour:
   - {fileID: 11400000, guid: cfdd9e608bdb01241933578cb290aaf3, type: 2}
   - {fileID: 11400000, guid: 08398261394ca3e47a9a5006b303f67a, type: 2}
   - {fileID: 11400000, guid: 5d60620494a631c4aa60f26d2c4aaa88, type: 2}
+  - {fileID: 11400000, guid: 5d2641a605b0f2e40a95c6995c457d10, type: 2}
+  - {fileID: 11400000, guid: ef03ff70a40fdf543af7bb4b019d8a94, type: 2}
+  - {fileID: 11400000, guid: 1d52375075bef4f42a4c4662f06a9737, type: 2}
   activeWeapon: {fileID: 9027463364578132615}
   enableDebugLevelUps: 0
   debugLevelUpKey: 30
@@ -442,6 +446,51 @@ MonoBehaviour:
   shootDuration: 0.7
   attackDelay: 0.8
   showAimGizmos: 1
+--- !u!1 &4952885896418352659
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6170542818058628167}
+  - component: {fileID: 2331418183927816226}
+  m_Layer: 0
+  m_Name: GlobalUpgrades
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &6170542818058628167
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4952885896418352659}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 0.28226, y: 0.32903, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 5600927524734131906}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2331418183927816226
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4952885896418352659}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 30ae39709134f454c8ba891e980bc607, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GravityRoguelike.Combat.GlobalUpgrades
+  playerHealth: {fileID: 7381727574983253271}
 --- !u!1 &5131843066552697331
 GameObject:
   m_ObjectHideFlags: 0
