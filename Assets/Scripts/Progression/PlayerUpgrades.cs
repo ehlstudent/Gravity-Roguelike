@@ -28,7 +28,7 @@ namespace GravityRoguelike.Progression
                     return true;
                 case UpgradeType.MaxHealth:
                     Health health = player.GetComponent<Health>();
-                    return health != null && health.MaxHealth < Health.MaxHealthCap;
+                    return health != null && !health.IsMaxHealthLocked && health.MaxHealth < Health.MaxHealthCap;
                 case UpgradeType.Speed:
                     return player.MoveSpeed < player.BaseMoveSpeed * ItemEffects.MaxSpeedMultiplier - 0.001f;
                 default:

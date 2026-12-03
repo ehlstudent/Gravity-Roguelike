@@ -65,6 +65,7 @@ namespace GravityRoguelike.Combat
         private float attackStartedAt;
         private float nextAttackAt;
         private float currentAttackDuration;
+        private GlobalUpgrades globalUpgrades;
 
         public bool IsAttacking { get; private set; }
         public bool IsStabbing { get; private set; }
@@ -132,12 +133,14 @@ namespace GravityRoguelike.Combat
             if (baseDamage > 0) damage = baseDamage; // 0 means Awake has not run yet.
         }
 
+        /// <summary>Caches base damage, components and the player's global upgrades.</summary>
         private void Awake()
         {
             baseDamage = damage;
             animator = GetComponent<Animator>();
             ActiveWeapon holder = GetComponentInParent<ActiveWeapon>();
             wielder = holder != null ? holder.transform.parent : transform.root;
+            globalUpgrades = GlobalUpgrades.FindFor(this);
         }
 
         private void OnEnable()
@@ -259,9 +262,11 @@ namespace GravityRoguelike.Combat
             IsAttacking = true;
             IsStabbing = stab;
             // Faster swing = shorter duration. The animator speed below follows automatically.
-            currentAttackDuration = stab ? stabDuration : attackDuration / SpeedMultiplier;
+            // 1 = normal, 0.85 = the whole attack cycle is 15% shorter.
+            float interval = globalUpgrades != null ? globalUpgrades.AttackIntervalMultiplier : 1f;
+            currentAttackDuration = (stab ? stabDuration : attackDuration / SpeedMultiplier) * interval;
+            nextAttackAt = Time.time + attackCooldown * interval; 
             attackStartedAt = Time.time;
-            nextAttackAt = Time.time + attackCooldown;
             animator.speed = 1f / currentAttackDuration; // Attack clips use a one-second timeline.
             if (swingVisual != null) swingVisual.enabled = !stab;
             if (stabVisual != null) stabVisual.enabled = stab;
@@ -334,9 +339,11 @@ namespace GravityRoguelike.Combat
                 Vector2 targetPoint = candidate.ClosestPoint(hitOrigin);
                 if (Physics2D.Linecast(slashAnimSpawnPoint.position, targetPoint, blockingLayers)) continue;
                 hitTargets.Add(health);
+                int total = damage + Progression.PlayerUpgrades.BonusDamage; // base + items + Strength
                 health.TakeDamage(new DamageInfo
                 {
-                    amount = damage + Progression.PlayerUpgrades.BonusDamage, // + level-up Strength
+                    // Maniac is applied last, so it also doubles the bonuses.
+                    amount = globalUpgrades != null ? globalUpgrades.ScaleDamage(total) : total,
                     sourcePosition = wielder.position,
                     knockbackForce = knockback
                 });

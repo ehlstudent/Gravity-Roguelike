@@ -30,6 +30,8 @@ namespace GravityRoguelike.Combat
         private float shotStartedAt;
         private bool releaseRequested;
         private bool released;
+        private GlobalUpgrades globalUpgrades;
+        private float currentShotDuration; // duration of the running shot, after upgrades
 
         public bool IsShooting { get; private set; }
         public event Action<float> ShotStarted;
@@ -46,6 +48,7 @@ namespace GravityRoguelike.Combat
             if (upgrades == null) upgrades = transform.root.GetComponentInChildren<ArcherUpgrades>(true);
             if (upgrades == null)
                 Debug.LogWarning("ArcherBow: no ArcherUpgrades found in the player hierarchy, upgrades will have no effect.", this);
+            globalUpgrades = GlobalUpgrades.FindFor(this);
         }
 
         private void OnEnable()
@@ -95,11 +98,14 @@ namespace GravityRoguelike.Combat
             IsShooting = true;
             released = false;
             releaseRequested = false;
+            // Shorten both the draw and the delay, otherwise the delay would still limit the fire rate.
+            float interval = globalUpgrades != null ? globalUpgrades.AttackIntervalMultiplier : 1f;
+            currentShotDuration = shootDuration * interval;
             shotStartedAt = Time.time;
-            nextShotAt = shotStartedAt + attackDelay;
-            animator.speed = 1f / shootDuration; // Both Shoot clips have a one-second timeline.
+            nextShotAt = shotStartedAt + attackDelay * interval;
+            animator.speed = 1f / currentShotDuration; // Both Shoot clips have a one-second timeline.
             animator.SetTrigger(Shoot);
-            ShotStarted?.Invoke(shootDuration);
+            ShotStarted?.Invoke(currentShotDuration);
             return true;
         }
 
@@ -129,7 +135,7 @@ namespace GravityRoguelike.Combat
                     arrow.Launch(wielder, AimDirection, viewCamera);
                 }
             }
-            if (IsShooting && Time.time - shotStartedAt > shootDuration + 0.1f) FinishShot();
+            if (IsShooting && Time.time - shotStartedAt > currentShotDuration + 0.1f) FinishShot();
         }
 
         public void FinishShot()

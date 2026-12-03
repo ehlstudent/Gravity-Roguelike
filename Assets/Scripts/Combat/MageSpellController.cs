@@ -39,6 +39,7 @@ namespace GravityRoguelike.Combat
         private bool beganBThisFrame;
         private float repeatBUntil = float.NegativeInfinity;
         private bool hasCastThisAirtime;
+        private GlobalUpgrades globalUpgrades;
 
         public bool IsCastingA => staff != null && staff.GetBool(CastingA);
         public bool IsCastingB => beganBThisFrame || TryGetSpellBProgress(out _, out _);
@@ -56,11 +57,14 @@ namespace GravityRoguelike.Combat
             return true;
         }
 
+        // Caches the Animator and finds the same MageUpgrades that the upgrade definitions change.
         private void Awake()
         {
             staff = GetComponent<Animator>();
-            // Optional: without MageUpgrades the mage simply fires a single blob.
-            if (upgrades == null) upgrades = GetComponentInParent<MageUpgrades>(true);
+            // Search from the player root downwards, like UpgradeContext.GetPlayerComponent does.
+            upgrades = player.GetComponentInChildren<MageUpgrades>(true);
+            if (upgrades == null) Debug.LogWarning("Mage: no MageUpgrades found on the player.", this);
+            globalUpgrades = GlobalUpgrades.FindFor(this);
         }
 
         private void OnEnable()
@@ -91,6 +95,9 @@ namespace GravityRoguelike.Combat
             beganBThisFrame = false;
             bool grounded = player.IsGrounded;
             var state = staff.GetCurrentAnimatorStateInfo(0);
+            // Spell B hits come from animation events, so a faster animation means faster hits.
+            bool resting = state.IsName("Idle") || state.IsName("OnBack");
+            staff.speed = resting ? 1f : 1f / IntervalMultiplier();
             // A cast carried into a jump counts too, including a retract in progress.
             if (grounded) hasCastThisAirtime = false;
             else if (!state.IsName("Idle") && !state.IsName("OnBack")) hasCastThisAirtime = true;
@@ -163,7 +170,7 @@ namespace GravityRoguelike.Combat
                 Fire(spellAOrb, MouseWorldPoint());
                 pendingFirstA = false;
                 lastAShotAt = Time.time;
-                nextAShotAt = Time.time + fireInterval;
+                nextAShotAt = Time.time + fireInterval * IntervalMultiplier();
                 staff.SetBool(CastingA, true);
             }
         }
@@ -218,6 +225,12 @@ namespace GravityRoguelike.Combat
             Vector2 direction = target - firePoint.position;
             return direction.sqrMagnitude > 0.000001f ? direction.normalized :
                 (Vector2)player.transform.TransformVector(Vector3.right).normalized;
+        }
+
+        /// <summary>Current attack time multiplier; 1 if there are no global upgrades.</summary>
+        private float IntervalMultiplier()
+        {
+            return globalUpgrades != null ? globalUpgrades.AttackIntervalMultiplier : 1f;
         }
 
 #if UNITY_EDITOR
