@@ -5,6 +5,7 @@ using GravityRoguelike.World;
 using GravityRoguelike.World.Visuals;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using GravityRoguelike.Progression;
 
 namespace GravityRoguelike.Run
 {
@@ -116,6 +117,8 @@ namespace GravityRoguelike.Run
             generator.SuspendPlay();
             cameraFollow.SetTarget(null);
             if (Player != null) { Player.gameObject.SetActive(false); Destroy(Player.gameObject); Player = null; }
+            // XP and level are static, so they must be reset by hand.
+            PlayerExperience.Reset();
             // This demo owns the auto-created rotator. Recreate after the next spawn so its cached player is current.
             if (GravityRotator.Instance != null) Destroy(GravityRotator.Instance.gameObject);
             if (backdrop != null) backdrop.enabled = false;
