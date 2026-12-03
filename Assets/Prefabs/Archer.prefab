@@ -13,6 +13,7 @@ GameObject:
   - component: {fileID: 8806355018656169713}
   - component: {fileID: 2584334940802321772}
   - component: {fileID: 7381727574983253271}
+  - component: {fileID: 982041399313928519}
   m_Layer: 0
   m_Name: Archer
   m_TagString: Player
@@ -33,6 +34,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
+  - {fileID: 7041827987657215878}
   - {fileID: 4549251533102448508}
   - {fileID: 8660206601299537763}
   - {fileID: 2172888372302338356}
@@ -151,6 +153,25 @@ MonoBehaviour:
   maxHealth: 3
   invincibilityDuration: 1
   deactivateOnDeath: 1
+--- !u!114 &982041399313928519
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2397049478414961102}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cb354d6e00603064780bfc25e340a8a6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GravityRoguelike.Combat.UpgradeManager
+  availableUpgrades:
+  - {fileID: 11400000, guid: cfdd9e608bdb01241933578cb290aaf3, type: 2}
+  - {fileID: 11400000, guid: 08398261394ca3e47a9a5006b303f67a, type: 2}
+  - {fileID: 11400000, guid: 5d60620494a631c4aa60f26d2c4aaa88, type: 2}
+  activeWeapon: {fileID: 9027463364578132615}
+  enableDebugLevelUps: 0
+  debugLevelUpKey: 30
 --- !u!1 &2701711708478089767
 GameObject:
   m_ObjectHideFlags: 0
@@ -417,6 +438,7 @@ MonoBehaviour:
   firePoint: {fileID: 6839191684774560420}
   arrowPrefab: {fileID: 8375335236357219622, guid: e0363891cd8ea2d45917b3497b98ad77, type: 3}
   viewCamera: {fileID: 0}
+  upgrades: {fileID: 0}
   shootDuration: 0.7
   attackDelay: 0.8
   showAimGizmos: 1
@@ -497,6 +519,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GravityRoguelike.Combat.ActiveWeapon
   aimCamera: {fileID: 0}
+  mirrorAim: 0
 --- !u!1 &7478625286482174269
 GameObject:
   m_ObjectHideFlags: 0
@@ -528,3 +551,53 @@ Transform:
   m_Children: []
   m_Father: {fileID: 5008327943582370295}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &7757978298517651179
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 7041827987657215878}
+  - component: {fileID: 8771425171211933506}
+  m_Layer: 0
+  m_Name: ArcherUpgrades
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &7041827987657215878
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7757978298517651179}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 0.28226, y: 0.32903, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 5600927524734131906}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &8771425171211933506
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7757978298517651179}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4e8535713858cd6498a8b10a0f8e07c9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GravityRoguelike.Combat.ArcherUpgrades
+  pointBlankRadius: 2.5
+  pointBlankCooldown: 15
+  pointBlankDamage: 9999
+  enemyLayers:
+    serializedVersion: 2
+    m_Bits: 1

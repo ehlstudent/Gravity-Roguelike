@@ -56,11 +56,13 @@ namespace GravityRoguelike.Combat
             return true;
         }
 
+        // Caches the Animator and finds the same MageUpgrades that the upgrade definitions change.
         private void Awake()
         {
             staff = GetComponent<Animator>();
-            // Optional: without MageUpgrades the mage simply fires a single blob.
-            if (upgrades == null) upgrades = GetComponentInParent<MageUpgrades>(true);
+            // Search from the player root downwards, like UpgradeContext.GetPlayerComponent does.
+            upgrades = player.GetComponentInChildren<MageUpgrades>(true);
+            if (upgrades == null) Debug.LogWarning("Mage: no MageUpgrades found on the player.", this);
         }
 
         private void OnEnable()
