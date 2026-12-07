@@ -80,6 +80,7 @@ namespace GravityRoguelike.UI
         {
             if (!open)
             {
+                if (FrontEndMenu.BlocksGameplay) return;
                 if (pendingLevelUps > 0) TryOpen();
                 return;
             }
