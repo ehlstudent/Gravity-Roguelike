@@ -346,6 +346,7 @@ namespace GravityRoguelike.World
 
         private void OnGUI()
         {
+            if (GravityRoguelike.UI.FrontEndMenu.BlocksGameplay) return;
             if (externalRunFlow && !playing) return;
             string stage = "";
             if (playing)

@@ -19,6 +19,8 @@ namespace GravityRoguelike.Run
         [SerializeField] private CharacterSelectUI selectionUI;
         [SerializeField] private CameraFollow2D cameraFollow;
         [SerializeField] private BlackHoleBackdrop backdrop;
+        [SerializeField] private bool enableFrontEnd;
+        private FrontEndMenu frontEnd;
         [Header("Demo only")]
         [SerializeField] private bool enableDemoKeys = true;
         [SerializeField] private Key reselectKey = Key.Backspace;
@@ -48,7 +50,18 @@ namespace GravityRoguelike.Run
 
         private void OnEnable() => SelectedClass.Confirmed += SpawnSelectedPlayer;
         private void OnDisable() => SelectedClass.Confirmed -= SpawnSelectedPlayer;
-        private void Start() => RegenerateRun();
+        private void Start()
+        {
+            if (enableFrontEnd)
+            {
+                frontEnd = gameObject.AddComponent<FrontEndMenu>();
+                frontEnd.Initialize(this);
+                // Initialize first so the shared EventSystem is moved out of the selection UI
+                // before hiding it. Otherwise a second, competing input module is created.
+                selectionUI.gameObject.SetActive(false);
+            }
+            else RegenerateRun();
+        }
 
         public void RegenerateRun()
         {
@@ -127,7 +140,7 @@ namespace GravityRoguelike.Run
 
         private void Update()
         {
-            if (!enableDemoKeys || busy || Keyboard.current == null) return;
+            if (!enableDemoKeys || busy || (frontEnd != null && frontEnd.IsOpen) || Keyboard.current == null) return;
             if (Keyboard.current[reselectKey].wasPressedThisFrame) ReturnToSelection();
             else if (Keyboard.current[regenerateKey].wasPressedThisFrame) RegenerateRun();
         }
