@@ -163,7 +163,8 @@ namespace GravityRoguelike.Combat
             {
                 health.TakeDamage(new DamageInfo
                 {
-                    amount = damage + Progression.PlayerUpgrades.BonusDamage,
+                    // base + Strength, then Maniac on top
+                    amount = GlobalUpgrades.ScaleDamageFor(owner, damage + Progression.PlayerUpgrades.BonusDamage),
                     sourcePosition = owner.position
                 });
             }
@@ -211,7 +212,8 @@ namespace GravityRoguelike.Combat
                 if (health == null || !health.isActiveAndEnabled || !damaged.Add(health)) continue;
                 if (!IsTargetVisible(viewCamera, health)) continue;
 
-                health.TakeDamage(new DamageInfo { amount = damage, sourcePosition = center });
+                // Also applies to the player, so Maniac doubles self-damage too.
+                health.TakeDamage(new DamageInfo { amount = GlobalUpgrades.ScaleDamageFor(owner, damage + Progression.PlayerUpgrades.BonusDamage), sourcePosition = center });
             }
 
             SpawnExplosionPlaceholder(center, explosionRadius);

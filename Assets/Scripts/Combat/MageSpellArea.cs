@@ -62,7 +62,9 @@ namespace GravityRoguelike.Combat
                 Vector2 hit = target.ClosestPoint(owner.position);
                 if (Physics2D.Linecast(owner.position, hit, blockingLayers)) continue;
                 hitTargets.Add(health);
-                health.TakeDamage(new DamageInfo { amount = damage + Progression.PlayerUpgrades.BonusDamage, sourcePosition = owner.position }); // + level-up Strength
+                // base + Strength, then Maniac on top
+                int amount = GlobalUpgrades.ScaleDamageFor(owner, damage + Progression.PlayerUpgrades.BonusDamage);
+                health.TakeDamage(new DamageInfo { amount = amount, sourcePosition = owner.position });
             }
         }
 

@@ -169,7 +169,8 @@ namespace GravityRoguelike.Combat
         /// <summary>Resets tracked levels and asks each definition to remove its own effect at level 0.</summary>
         public void ResetUpgrades()
         {
-            foreach (UpgradeDefinition upgrade in upgradeLevels.Keys)
+            // Loop over a copy of the keys, because the dictionary is changed inside the loop.
+            foreach (UpgradeDefinition upgrade in new List<UpgradeDefinition>(upgradeLevels.Keys))
             {
                 upgradeLevels[upgrade] = 0;
                 upgrade.Apply(context, 0);
