@@ -90,6 +90,64 @@ namespace GravityRoguelike.Tests
             Assert.That(VoidBatBoss.Fits(grid, Bounds, new Vector2(15, 15), boss.BodySize), Is.False);
         }
         [Test]
+        public void OffGridChargePositionCanEscapeAroundWallWithoutClipping()
+        {
+            for (int y = 1; y < 8; y++) grid.solid.SetTile(new Vector3Int(6, y, 0), tile);
+            grid.solid.GetComponent<TilemapCollider2D>().ProcessTilemapChanges(); Physics2D.SyncTransforms();
+            // Its containing cell centre is blocked for the body, but the actual position is clear.
+            Vector2 start = new Vector2(5.1f, 4.2f);
+            Vector2 size = Vector2.one;
+            var route = BossFlightNavigation.Plan(grid, Bounds, size, start, new Vector2(8.5f, 4.5f));
+            Assert.That(route, Is.Not.Null);
+            Assert.That(route.Count, Is.GreaterThan(1));
+            Vector2 previous = start;
+            foreach (var point in route)
+            {
+                Assert.That(BossFlightNavigation.ClearSegment(grid, Bounds, size, previous, point), Is.True);
+                previous = point;
+            }
+            Assert.That(previous.x, Is.GreaterThan(6));
+        }
+
+        [Test]
+        public void InaccessibleTargetDoesNotKeepBossOnSameSpot()
+        {
+            for (int y = 1; y < 11; y++) grid.solid.SetTile(new Vector3Int(6, y, 0), tile);
+            grid.solid.GetComponent<TilemapCollider2D>().ProcessTilemapChanges(); Physics2D.SyncTransforms();
+            Vector2 start = new Vector2(3.5f, 4.5f);
+            var route = BossFlightNavigation.Plan(grid, Bounds, Vector2.one, start, new Vector2(9.5f, 4.5f));
+            Assert.That(route, Is.Not.Null);
+            Assert.That(Vector2.Distance(route[route.Count - 1], start), Is.GreaterThan(.5f));
+            Assert.That(route[route.Count - 1].x, Is.LessThan(6));
+        }
+
+        [Test]
+        public void ChargeImmediatelyTransitionsToTakeoff()
+        {
+            boss.ActivateEncounter(); Invoke(boss.BossHealth, "OnEnable");
+            var enter = typeof(VoidBatBoss).GetMethod("Enter", BindingFlags.Instance | BindingFlags.NonPublic);
+            enter.Invoke(boss, new object[] { VoidBatBoss.Phase.Dash, -1f });
+            typeof(VoidBatBoss).GetField("aim", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(boss, Vector2.right);
+            Invoke(boss, "FixedUpdate");
+            Assert.That(boss.CurrentPhase, Is.EqualTo(VoidBatBoss.Phase.Takeoff));
+        }
+        [TestCase(0, -1, 0)]
+        [TestCase(1, 0, 90)]
+        [TestCase(0, 1, 180)]
+        [TestCase(-1, 0, 270)]
+        public void GravityRotatesArtworkWithoutChangingCollisionFootprint(int x, int y, float angle)
+        {
+            var size = boss.BodySize;
+            var position = boss.transform.position;
+            var method = typeof(VoidBatBoss).GetMethod("AlignWithGravity", BindingFlags.Instance | BindingFlags.NonPublic);
+            method.Invoke(boss, new object[] { new Vector2Int(x, y) });
+            var art = boss.GetComponentInChildren<SpriteRenderer>();
+            Assert.That(Mathf.Abs(Mathf.DeltaAngle(art.transform.eulerAngles.z, angle)), Is.LessThan(.01f));
+            Assert.That(boss.transform.rotation, Is.EqualTo(Quaternion.identity));
+            Assert.That(boss.BodySize, Is.EqualTo(size));
+            Assert.That(boss.transform.position, Is.EqualTo(position));
+        }
+        [Test]
         public void GoalStaysLockedUntilExplicitlyReleasedAndResetClearsLock()
         {
             var goal = target.AddComponent<DemoGoal>();

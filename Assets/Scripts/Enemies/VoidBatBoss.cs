@@ -4,16 +4,17 @@ using GravityRoguelike.UI;
 using UnityEngine;
 
 /// <summary>Room-bound flying boss. Reuses the enemy pathfinder and shared damage/projectile system.</summary>
-[RequireComponent(typeof(BoxCollider2D), typeof(SpriteRenderer))]
+[RequireComponent(typeof(BoxCollider2D))]
 public class VoidBatBoss : Enemy
 {
-    public enum Phase { Dormant, Approach, WarnShot, WarnDash, Dash, Recover, Dead }
+    public enum Phase { Dormant, Approach, WarnShot, WarnDash, Dash, Takeoff, Dead }
     [SerializeField] private BatProjectile projectilePrefab;
     [SerializeField] private Sprite[] flightFrames;
-    [SerializeField, Min(.1f)] private float flightSpeed = 3.5f;
-    [SerializeField, Min(.1f)] private float dashSpeed = 10f;
-    [SerializeField, Min(.1f)] private float warningDuration = 1.1f;
-    [SerializeField, Min(.1f)] private float recoveryDuration = 3f;
+    [SerializeField, Min(.1f)] private float flightSpeed = 6.5f;
+    [SerializeField, Min(.1f)] private float dashSpeed = 13f;
+    [SerializeField, Min(.1f)] private float warningDuration = .7f;
+    [UnityEngine.Serialization.FormerlySerializedAs("recoveryDuration")]
+    [SerializeField, Min(.1f)] private float repositionDuration = 1.2f;
     [SerializeField, Min(.1f)] private float attackRange = 7f;
     public Phase CurrentPhase { get; private set; }
     public Health BossHealth => health;
@@ -23,11 +24,13 @@ public class VoidBatBoss : Enemy
         new Vector2(Mathf.Abs(transform.lossyScale.x), Mathf.Abs(transform.lossyScale.y)));
 
     private BoxCollider2D body;
-    private SpriteRenderer visual;
+    [SerializeField] private SpriteRenderer visual;
     private LineRenderer warning;
     private float timer, repathAt;
     private Vector2 aim;
-    private List<Vector2Int> path;
+    private List<Vector2> path;
+    private Vector2 flightTarget;
+    private int orbitSide = 1;
     private int waypoint;
     private readonly List<BatProjectile> shots = new List<BatProjectile>();
     private int GroundMask => 1 << roomGrid.solid.gameObject.layer;
@@ -36,12 +39,30 @@ public class VoidBatBoss : Enemy
     {
         base.Awake();
         body = GetComponent<BoxCollider2D>();
-        visual = GetComponent<SpriteRenderer>();
+        if (visual == null) visual = GetComponentInChildren<SpriteRenderer>();
         rb.bodyType = RigidbodyType2D.Kinematic;
         rb.gravityScale = 0;
         body.isTrigger = true; // No player pushing; dash contact is handled explicitly.
         warning = GetComponent<LineRenderer>();
         if (warning != null) warning.enabled = false;
+    }
+
+    private void OnEnable()
+    {
+        GravityRotator.GravityChanged += AlignWithGravity;
+        AlignWithGravity(Vector2Int.RoundToInt(Physics2D.gravity.normalized));
+    }
+
+    private void AlignWithGravity(Vector2Int down)
+    {
+        if (visual == null || down == Vector2Int.zero) return;
+        // Rotate the artwork independently: the navigation body remains axis-aligned
+        // and cannot expand into a nearby wall when gravity changes.
+        visual.transform.rotation = Quaternion.Euler(0, 0, Mathf.Atan2(down.y, down.x) * Mathf.Rad2Deg + 90f);
+        path = null;
+        repathAt = 0;
+        if (CurrentPhase == Phase.Takeoff)
+            flightTarget = rb.position - (Vector2)down * 6f + new Vector2(-down.y, down.x) * orbitSide * 4f;
     }
 
     public void Configure(RoomGrid grid, Transform target, RectInt bounds)
@@ -68,27 +89,18 @@ public class VoidBatBoss : Enemy
         return Physics2D.OverlapBox(center, size + Vector2.one * .06f, 0, 1 << grid.solid.gameObject.layer) == null;
     }
 
-    private IEnumerable<Vector2Int> Neighbors(Vector2Int cell)
-    {
-        foreach (var next in roomGrid.FlyingNeighbors8(cell))
-            if (RoomBounds.Contains(next) && Fits(roomGrid, RoomBounds, roomGrid.CellToWorld(next), BodySize)
-                && !Physics2D.BoxCast(roomGrid.CellToWorld(cell), BodySize, 0,
-                    roomGrid.CellToWorld(next) - roomGrid.CellToWorld(cell),
-                    Vector2.Distance(roomGrid.CellToWorld(cell), roomGrid.CellToWorld(next)), GroundMask))
-                yield return next;
-    }
-
     private void FixedUpdate()
     {
         if (!EncounterActive || player == null || !player.gameObject.activeInHierarchy || FrontEndMenu.BlocksGameplay) return;
         timer -= Time.fixedDeltaTime;
         var target = player.GetComponent<Collider2D>();
         Vector2 center = target != null ? (Vector2)target.bounds.center : (Vector2)player.position;
-        visual.flipX = center.x < rb.position.x;
+        float side = visual.transform.InverseTransformDirection(center - rb.position).x;
+        if (Mathf.Abs(side) > .001f) visual.flipX = side < 0;
         switch (CurrentPhase)
         {
             case Phase.Approach:
-                Follow(center);
+                Follow(center - Physics2D.gravity.normalized * 3f + new Vector2(-Physics2D.gravity.normalized.y, Physics2D.gravity.normalized.x) * orbitSide * 3f);
                 if (timer <= 0 && Vector2.Distance(rb.position, center) <= attackRange && !Physics2D.Linecast(rb.position, center, GroundMask))
                 {
                     aim = (center - rb.position).normalized;
@@ -109,44 +121,39 @@ public class VoidBatBoss : Enemy
                 if (timer <= 0) Enter(Phase.Dash, .65f);
                 break;
             case Phase.Dash:
-                if (!Move(aim * dashSpeed * Time.fixedDeltaTime) || timer <= 0) Enter(Phase.Recover, recoveryDuration);
+                if (!Move(aim * dashSpeed * Time.fixedDeltaTime) || timer <= 0)
+                {
+                    orbitSide = -orbitSide;
+                    Vector2 down = Physics2D.gravity.normalized;
+                    flightTarget = rb.position - down * 6f + new Vector2(-down.y, down.x) * orbitSide * 4f;
+                    path = null; repathAt = 0;
+                    Enter(Phase.Takeoff, repositionDuration);
+                    Follow(flightTarget);
+                }
                 break;
-            case Phase.Recover:
-                // Settle toward the current floor, so melee characters get an attack window.
-                Move(Physics2D.gravity.normalized * 4f * Time.fixedDeltaTime);
-                if (timer <= 0) Enter(Phase.Approach, health.CurrentHealth <= health.MaxHealth / 2 ? .6f : 1.5f);
+            case Phase.Takeoff:
+                Follow(flightTarget);
+                if (timer <= 0) { path = null; repathAt = 0; Enter(Phase.Approach, .5f); }
                 break;
         }
     }
 
-    private void Follow(Vector2 center)
+    private void Follow(Vector2 destination)
     {
-        if (Vector2.Distance(rb.position, center) < 2f) return;
         if (Time.time >= repathAt)
         {
-            repathAt = Time.time + .6f;
-            // Closest body-safe cell, even when the player's feet sit near a tile edge.
-            Vector2Int desired = roomGrid.WorldToCell(center);
-            Vector2Int best = roomGrid.WorldToCell(rb.position);
-            float distance = float.PositiveInfinity;
-            for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++)
-            {
-                var cell = desired + new Vector2Int(x, y);
-                Vector2 world = roomGrid.CellToWorld(cell);
-                if (!Fits(roomGrid, RoomBounds, world, BodySize)) continue;
-                float d = (world - center).sqrMagnitude;
-                if (d < distance) { best = cell; distance = d; }
-            }
-            path = Pathfinder.FindPath(roomGrid.WorldToCell(rb.position), best, Neighbors);
+            repathAt = Time.time + .4f;
+            path = BossFlightNavigation.Plan(roomGrid, RoomBounds, BodySize, rb.position, destination);
             waypoint = 0;
         }
-        if (path == null || waypoint >= path.Count) return;
-        Vector2 goal = roomGrid.CellToWorld(path[waypoint]);
-        Vector2 delta = Vector2.ClampMagnitude(goal - rb.position, flightSpeed * Time.fixedDeltaTime);
+        if (path == null) return;
+        while (waypoint < path.Count && Vector2.Distance(rb.position, path[waypoint]) < .02f) waypoint++;
+        if (waypoint >= path.Count) return;
+        while (waypoint + 1 < path.Count && BossFlightNavigation.ClearSegment(roomGrid, RoomBounds, BodySize, rb.position, path[waypoint + 1]))
+            waypoint++;
+        Vector2 delta = Vector2.ClampMagnitude(path[waypoint] - rb.position, flightSpeed * Time.fixedDeltaTime);
         if (!Move(delta)) { repathAt = 0; path = null; }
-        else if (Vector2.Distance(rb.position + delta, goal) < .1f) waypoint++;
     }
-
     private bool Move(Vector2 delta)
     {
         if (delta.sqrMagnitude < .000001f) return false;
@@ -184,7 +191,7 @@ public class VoidBatBoss : Enemy
             visual.sprite = flightFrames[(int)(Time.time * 12) % flightFrames.Length];
         visual.color = CurrentPhase == Phase.WarnDash ? new Color(1, .35f, .35f)
             : CurrentPhase == Phase.WarnShot ? new Color(1, .8f, .3f)
-            : CurrentPhase == Phase.Recover ? new Color(.65f, 1, 1) : new Color(.85f, .55f, 1);
+            : CurrentPhase == Phase.Takeoff ? new Color(.65f, 1, 1) : new Color(.85f, .55f, 1);
         if (warning != null && warning.enabled)
         {
             warning.SetPosition(0, rb.position);
@@ -211,7 +218,12 @@ public class VoidBatBoss : Enemy
         ClearShots();
         if (warning != null) warning.enabled = false;
     }
-    private void OnDisable() { ClearShots(); if (warning != null) warning.enabled = false; }
+    private void OnDisable()
+    {
+        GravityRotator.GravityChanged -= AlignWithGravity;
+        ClearShots();
+        if (warning != null) warning.enabled = false;
+    }
     private void ClearShots()
     {
         foreach (var shot in shots) if (shot != null) { shot.gameObject.SetActive(false); Destroy(shot.gameObject); }

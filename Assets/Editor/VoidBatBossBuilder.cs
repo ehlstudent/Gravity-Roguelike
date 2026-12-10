@@ -11,7 +11,10 @@ public static class VoidBatBossBuilder
     {
         const string path = "Assets/Prefabs/Enemies/VoidBatBoss.prefab";
         if (AssetDatabase.LoadAssetAtPath<GameObject>(path) != null) return;
-        var root = new GameObject("Void Bat Boss", typeof(Rigidbody2D), typeof(BoxCollider2D), typeof(SpriteRenderer));
+        var root = new GameObject("Void Bat Boss", typeof(Rigidbody2D), typeof(BoxCollider2D));
+        var art = new GameObject("Visual", typeof(SpriteRenderer));
+        art.transform.SetParent(root.transform, false);
+        var visual = art.GetComponent<SpriteRenderer>();
         var body = root.GetComponent<BoxCollider2D>();
         body.size = new Vector2(1.3f, 1f);
         body.isTrigger = true;
@@ -19,11 +22,12 @@ public static class VoidBatBossBuilder
         var boss = root.AddComponent<VoidBatBoss>();
         root.AddComponent<BossHealthBar>();
         var frames = AssetDatabase.LoadAllAssetsAtPath("Assets/Sprites/enemies/Flying enemies/Bat/Bat_Fly.png").OfType<Sprite>().OrderBy(s => s.name).ToArray();
-        root.GetComponent<SpriteRenderer>().sprite = frames[0];
-        root.GetComponent<SpriteRenderer>().sortingOrder = 20;
+        visual.sprite = frames[0];
+        visual.sortingOrder = 20;
         // The scaled collision shape is also used by generation and movement clearance checks.
         root.transform.localScale = Vector3.one * 1.5f;
         var settings = new SerializedObject(boss);
+        settings.FindProperty("visual").objectReferenceValue = visual;
         var images = settings.FindProperty("flightFrames"); images.arraySize = frames.Length;
         for (int i = 0; i < frames.Length; i++) images.GetArrayElementAtIndex(i).objectReferenceValue = frames[i];
         settings.FindProperty("projectilePrefab").objectReferenceValue = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Enemies/BatProjectile.prefab").GetComponent<BatProjectile>();
