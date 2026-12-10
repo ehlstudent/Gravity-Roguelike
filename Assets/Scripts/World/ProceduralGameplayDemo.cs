@@ -27,6 +27,11 @@ namespace GravityRoguelike.World
         [SerializeField] private CosmicTilemapVisuals roomVisuals;
         [SerializeField] private EnemySpawner enemySpawner;
         [SerializeField] private RoomGrid enemyGrid;
+        [Tooltip("Optional boss for room 3. Replaces regular enemies there and locks the goal until defeated.")]
+        [SerializeField] private VoidBatBoss bossPrefab;
+        private VoidBatBoss boss;
+        private Vector2 bossSpawn;
+        public VoidBatBoss Boss => boss;
 
         private bool externalRunFlow;
         private BoxCollider2D spawnFootprint;
@@ -83,6 +88,7 @@ namespace GravityRoguelike.World
 
         private void Update()
         {
+            if (playing && boss != null && CurrentRoomIndex == 2) boss.ActivateEncounter();
             if (!externalRunFlow && !generating && Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
                 StartCoroutine(GenerateMap());
         }
@@ -93,6 +99,7 @@ namespace GravityRoguelike.World
             if (generating) throw new InvalidOperationException("Map generation is already running.");
             if (roomVisuals != null) roomVisuals.BindTo(map);
             generating = true;
+            ClearBoss();
             playing = false;
             routeRooms = null;
             if (enemySpawner != null) enemySpawner.Clear();
@@ -199,6 +206,7 @@ namespace GravityRoguelike.World
                 var end = FindLeg(last, goal.GetComponent<BoxCollider2D>(), goals);
                 if (!end.Succeeded || !clearance.TryGroundedSpawn(last, end.Start.Value, playerBox, out spawns[2]))
                     continue;
+                if (bossPrefab != null && !TryBossSpawn(last, end, spawns[2], out bossSpawn)) continue;
                 selected[2] = last;
                 legs[2] = end;
 
@@ -277,13 +285,21 @@ namespace GravityRoguelike.World
             portal.SetSameSceneArrival(routeSpawns[1]);
             middlePortal.SetSameSceneArrival(routeSpawns[2]);
             goal.ResetGoal();
+            ClearBoss();
+            if (bossPrefab != null)
+            {
+                boss = Instantiate(bossPrefab, bossSpawn, Quaternion.identity);
+                boss.Configure(enemyGrid, player.transform, routeRooms[2].Bounds);
+                boss.Died += OnBossDied;
+                goal.SetLocked(true);
+            }
             portal.gameObject.SetActive(true);
             middlePortal.gameObject.SetActive(true);
             goal.gameObject.SetActive(true);
             Physics2D.SyncTransforms();
             int spawnedEnemies = 0;
             for (int i = 0; i < routeRooms.Length; i++)
-                if (enemySpawner != null && enemyGrid != null)
+                if (enemySpawner != null && enemyGrid != null && (i != 2 || bossPrefab == null))
                     spawnedEnemies += enemySpawner.SpawnInRoom(enemyGrid, player.transform, routeRooms[i].Bounds,
                         routeSpawns[i], clearance.Center(routeRooms[i], routeLegs[i].Goal.Value),
                         unchecked(acceptedSeed * 31 + routeRooms[i].Seed));
@@ -294,6 +310,7 @@ namespace GravityRoguelike.World
         /// <summary>Defer player-dependent objects while keeping the accepted map and its start spawn intact.</summary>
         public void SuspendPlay()
         {
+            ClearBoss();
             playing = false;
             if (enemySpawner != null) enemySpawner.Clear();
             portal.gameObject.SetActive(false);
@@ -307,6 +324,35 @@ namespace GravityRoguelike.World
                 gravity.enabled = false;
                 gravity.Rotate(-gravity.GravityAngle);
             }
+        }
+
+        private bool TryBossSpawn(RoomData room, GravityEndpointPlacementResult route, Vector2 entry, out Vector2 position)
+        {
+            position = Vector2.zero;
+            if (enemyGrid == null || route.Path == null) return false;
+            for (int i = route.Path.Count - 1; i >= 0; i--)
+            {
+                Vector2 candidate = clearance.Center(room, route.Path[i].Position);
+                if (Vector2.Distance(entry, candidate) < 5f) continue;
+                if (!VoidBatBoss.Fits(enemyGrid, room.Bounds, candidate, bossPrefab.BodySize)) continue;
+                position = candidate;
+                return true;
+            }
+            return false;
+        }
+
+        private void OnBossDied(Enemy defeated)
+        {
+            if (defeated == boss) goal.SetLocked(false);
+        }
+
+        private void ClearBoss()
+        {
+            if (boss == null) return;
+            boss.Died -= OnBossDied;
+            boss.gameObject.SetActive(false);
+            Destroy(boss.gameObject);
+            boss = null;
         }
 
         private GravityEndpointPlacementResult FindLeg(RoomData room, BoxCollider2D marker,
@@ -352,7 +398,7 @@ namespace GravityRoguelike.World
             if (playing)
             {
                 int index = CurrentRoomIndex;
-                stage = goal.Complete ? "LEVEL COMPLETE" : index == 2 ? "Room 3: reach the green goal"
+                stage = goal.Complete ? "LEVEL COMPLETE" : index == 2 ? (goal.Locked ? "Room 3: defeat the Void Bat" : "Room 3: reach the green goal")
                     : $"Room {index + 1}: reach the purple portal";
                 if (!goal.Complete) stage += "\nRoute from entry: " + roomTurns[index];
             }
