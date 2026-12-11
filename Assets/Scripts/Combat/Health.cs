@@ -17,7 +17,7 @@ namespace GravityRoguelike.Combat
         /// <summary>Upper limit for max health (also the number of hearts the HUD can show).</summary>
         public const int MaxHealthCap = 10;
 
-        [SerializeField, Range(1, MaxHealthCap)] private int maxHealth = 3;
+        [SerializeField, Min(1)] private int maxHealth = 3;
         [Tooltip("Seconds of immunity after a hit. 0 for enemies, ~1 for the player.")]
         [SerializeField, Min(0f)] private float invincibilityDuration = 0f;
         [Tooltip("Untick if the owner handles its own death (animation, drops).")]

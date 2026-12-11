@@ -528,6 +528,7 @@ MonoBehaviour:
   roomVisuals: {fileID: 1512341797}
   enemySpawner: {fileID: 61009901}
   enemyGrid: {fileID: 61009902}
+  bossPrefab: {fileID: 4592646363377531318, guid: 153cba0a8e2671141b90ed462dc51fee, type: 3}
 --- !u!114 &780976669
 MonoBehaviour:
   m_ObjectHideFlags: 0

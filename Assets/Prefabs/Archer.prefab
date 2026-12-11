@@ -152,7 +152,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3b34191c9c16c43408723e44142e9080, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GravityRoguelike.Combat.Health
-  maxHealth: 3
+  maxHealth: 10
   invincibilityDuration: 1
   deactivateOnDeath: 1
 --- !u!114 &982041399313928519
