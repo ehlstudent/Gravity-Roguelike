@@ -823,7 +823,7 @@ Rigidbody2D:
   m_Mass: 1
   m_LinearDamping: 0
   m_AngularDamping: 0.05
-  m_GravityScale: 1
+  m_GravityScale: 1.8
   m_Material: {fileID: 0}
   m_IncludeLayers:
     serializedVersion: 2
@@ -848,7 +848,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: '::'
   moveSpeed: 7
-  jumpForce: 12
+  jumpForce: 14
+  fallMultiplier: 1.4
   knockbackLockDuration: 0.2
   groundCheck: {fileID: 6394271724686406572}
   groundCheckRadius: 0.15

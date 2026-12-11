@@ -7,9 +7,27 @@ public class PlayerController2D : MonoBehaviour
 {
     [Header("Movement")]
     [SerializeField] private float moveSpeed = 7f;
-    [SerializeField] private float jumpForce = 12f;
+    [SerializeField] private float jumpForce = 14f;
     [SerializeField] private float knockbackLockDuration = 0.2f;   // seconds the input is ignored
     private float knockbackLockedUntil;                            // Time.time until which input is ignored
+
+    [Header("Air movement")]
+    [Tooltip("Extra acceleration while falling, relative to the current gravity direction.")]
+    [SerializeField, Min(1f)] private float fallMultiplier = 1.4f;
+    [SerializeField, Min(1f)] private float maxFallSpeed = 24f;
+    [Header("Dash")]
+    [Tooltip("Seconds between dash starts. Pausing also pauses this cooldown.")]
+    [SerializeField, Min(0f)] private float dashCooldown = 3f;
+    [SerializeField, Min(0.01f)] private float dashDuration = 0.18f;
+    [SerializeField, Min(0f)] private float dashSpeed = 20f;
+    private InputAction dashAction;
+    private float dashRemaining;
+    private float nextDashTime;
+    private float dashSign;
+    private bool airJumpAvailable = true;
+    private bool awaitingGroundSeparation;
+    public bool IsDashing => dashRemaining > 0f;
+    public float DashCooldownRemaining => Mathf.Max(0f, nextDashTime - Time.time);
 
 
     [Header("Ground Check")]
@@ -112,22 +130,29 @@ public class PlayerController2D : MonoBehaviour
         jumpAction = new InputAction("Jump", InputActionType.Button);
         jumpAction.AddBinding("<Keyboard>/space");
         jumpAction.AddBinding("<Gamepad>/buttonSouth");
+        dashAction = new InputAction("Dash", InputActionType.Button);
+        dashAction.AddBinding("<Keyboard>/leftShift");
+        dashAction.AddBinding("<Gamepad>/buttonEast");
     }
 
     private void OnEnable()
     {
         moveAction.Enable();
         jumpAction.Enable();
+        dashAction.Enable();
     }
 
     private void OnDisable()
     {
         moveAction.Disable();
         jumpAction.Disable();
+        dashAction.Disable();
+        dashRemaining = 0f;
     }
 
     private void Update()
     {
+        if (Time.timeScale <= 0f || health.IsDead || GravityRoguelike.UI.FrontEndMenu.BlocksGameplay) return;
         // Stand "upright" relative to the current gravity (see GravityRotator)
         AlignToGravity();
 
@@ -141,8 +166,14 @@ public class PlayerController2D : MonoBehaviour
 
         // Ground check
         isGrounded = Physics2D.OverlapCircle(groundCheck.position, groundCheckRadius, groundLayer);
-        coyoteTimer = isGrounded ? coyoteTime : coyoteTimer - Time.deltaTime;
+        // The feet can still overlap the floor for a frame after jumping.
+        if (!isGrounded || Vector2.Dot(rb.linearVelocity, transform.up) <= 0f)
+            awaitingGroundSeparation = false;
+        bool landed = isGrounded && !awaitingGroundSeparation && Vector2.Dot(rb.linearVelocity, transform.up) <= 0.1f;
+        if (landed) airJumpAvailable = true;
+        coyoteTimer = landed ? coyoteTime : coyoteTimer - Time.deltaTime;
         bool knockbackLocked = Time.time < knockbackLockedUntil;
+        if (!knockbackLocked && dashAction.WasPressedThisFrame()) TryStartDash();
 
         // "Up" and "right" follow the player's rotation, so they are relative to the gravity
         Vector2 up = transform.up;
@@ -151,16 +182,14 @@ public class PlayerController2D : MonoBehaviour
         float upSpeed = Vector2.Dot(rb.linearVelocity, up);
 
         // Jump
-        if (!knockbackLocked && jumpBufferTimer > 0f && coyoteTimer > 0f)
+        if (!knockbackLocked && !IsDashing && jumpBufferTimer > 0f && TryJump())
         {
-            rb.linearVelocity = right * rightSpeed + up * jumpForce;
             upSpeed = jumpForce;
             jumpBufferTimer = 0f;
-            coyoteTimer = 0f;
         }
 
         // Variable jump height: releasing early cuts the jump short
-        if (!knockbackLocked && jumpAction.WasReleasedThisFrame() && upSpeed > 0f)
+        if (!knockbackLocked && !IsDashing && jumpAction.WasReleasedThisFrame() && upSpeed > 0f)
             rb.linearVelocity = right * rightSpeed + up * (upSpeed * 0.5f);
 
         // Flip sprite to face movement direction
@@ -183,12 +212,53 @@ public class PlayerController2D : MonoBehaviour
         float upSpeed = Vector2.Dot(rb.linearVelocity, up);
         float sideSpeed = horizontalInput * moveSpeed;
 
+        if (IsDashing)
+        {
+            sideSpeed = dashSign * dashSpeed;
+            Vector2 direction = right * dashSign;
+            float distance = dashSpeed * Time.fixedDeltaTime + wallCheckDistance;
+            int count = bodyCollider.Cast(direction, wallFilter, castHits, distance);
+            for (int i = 0; i < count; i++)
+                if (Vector2.Dot(castHits[i].normal, -direction) > 0.7f)
+                {
+                    sideSpeed = dashSign * Mathf.Min(Mathf.Abs(sideSpeed),
+                        Mathf.Max(0f, castHits[i].distance - wallCheckDistance) / Time.fixedDeltaTime);
+                    dashRemaining = 0f;
+                }
+            dashRemaining = Mathf.Max(0f, dashRemaining - Time.fixedDeltaTime);
+        }
+        // Extra gravity affects only this player and follows all four gravity directions.
+        if (upSpeed < 0f)
+            upSpeed = Mathf.Max(-maxFallSpeed, upSpeed - Physics2D.gravity.magnitude * rb.gravityScale *
+                (fallMultiplier - 1f) * Time.fixedDeltaTime);
+
         // Don't keep pushing into a wall: that makes the player jitter, stick to the
         // wall while falling, or get caught on tile edges.
         if (Mathf.Abs(sideSpeed) > 0.01f && IsWallAhead(right * Mathf.Sign(sideSpeed)))
             sideSpeed = 0f;
 
         rb.linearVelocity = right * sideSpeed + up * upSpeed;
+    }
+
+    private bool TryStartDash()
+    {
+        if (IsDashing || Time.time < nextDashTime) return false;
+        dashSign = Mathf.Abs(horizontalInput) > 0.01f ? Mathf.Sign(horizontalInput) : Mathf.Sign(transform.localScale.x);
+        dashRemaining = dashDuration;
+        nextDashTime = Time.time + dashCooldown;
+        return true;
+    }
+
+    private bool TryJump()
+    {
+        bool groundJump = coyoteTimer > 0f;
+        if (!groundJump && !airJumpAvailable) return false;
+        if (!groundJump) airJumpAvailable = false;
+        coyoteTimer = 0f;
+        awaitingGroundSeparation = true;
+        Vector2 right = transform.right;
+        rb.linearVelocity = right * Vector2.Dot(rb.linearVelocity, right) + (Vector2)transform.up * jumpForce;
+        return true;
     }
 
     /// <summary>True if a solid collider is directly in front of the player in the given direction.</summary>
@@ -258,12 +328,16 @@ public class PlayerController2D : MonoBehaviour
     private void OnDestroy()
     {
         if (health != null) health.Damaged -= OnHit;
+        moveAction?.Dispose();
+        jumpAction?.Dispose();
+        dashAction?.Dispose();
     }
 
     // Pushes away from the hit source and locks movement input briefly.
     private void OnHit(DamageInfo info)
     {
         if (info.knockbackForce <= 0f) return;
+        dashRemaining = 0f;
 
         Vector2 direction = ((Vector2)transform.position - info.sourcePosition).normalized;
         rb.linearVelocity = Vector2.zero;   // cancel current motion so the push is consistent
