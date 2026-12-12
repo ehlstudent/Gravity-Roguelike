@@ -45,6 +45,8 @@ public abstract class Enemy : MonoBehaviour
     {
         rb = GetComponent<Rigidbody2D>();
         health = GetComponent<Health>();
+        if (GetComponent<GravityRoguelike.UI.EnemyHealthBar>() == null)
+            gameObject.AddComponent<GravityRoguelike.UI.EnemyHealthBar>();
         health.Damaged += HandleDamaged;
         health.Died += HandleDied;
     }
