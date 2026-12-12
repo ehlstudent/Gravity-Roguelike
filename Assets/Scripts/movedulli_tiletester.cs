@@ -28,6 +28,7 @@ public class PlayerController2D : MonoBehaviour
     private bool awaitingGroundSeparation;
     public bool IsDashing => dashRemaining > 0f;
     public float DashCooldownRemaining => Mathf.Max(0f, nextDashTime - Time.time);
+    public float DashRechargeProgress => dashCooldown <= 0f ? 1f : Mathf.Clamp01(1f - DashCooldownRemaining / dashCooldown);
 
 
     [Header("Ground Check")]
