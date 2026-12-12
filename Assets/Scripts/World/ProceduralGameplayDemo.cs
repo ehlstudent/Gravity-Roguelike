@@ -79,6 +79,13 @@ namespace GravityRoguelike.World
             }
         }
         public static int SelectBossRoom(int worldSeed) => new System.Random(worldSeed).Next(1, RoomCount);
+        public bool ShowPortalObjective => playing && player != null && player.isActiveAndEnabled;
+        public bool IsCurrentBossRoom => CurrentRoomIndex == BossRoomIndex;
+        public int RemainingRoomKills => Mathf.Max(0, requiredRoomKills - roomKills[CurrentRoomIndex]);
+        public bool LevelComplete => goal != null && goal.Complete;
+        public bool CurrentExitLocked => CurrentRoomIndex == RoomCount - 1 ? goal.Locked : exits[CurrentRoomIndex].Locked;
+        public Vector3 CurrentExitPosition => CurrentRoomIndex == RoomCount - 1 ? goal.transform.position : exits[CurrentRoomIndex].transform.position;
+        public Vector3 PlayerPosition => player.transform.position;
 
         /// <summary>The existing one-way portal route determines the current generated room.</summary>
         public RoomData CurrentRoom => routeRooms != null ? routeRooms[playing ? CurrentRoomIndex : 0] : null;
@@ -97,6 +104,8 @@ namespace GravityRoguelike.World
 
         private void Start()
         {
+            if (GetComponent<GravityRoguelike.UI.PortalObjectiveHUD>() == null)
+                gameObject.AddComponent<GravityRoguelike.UI.PortalObjectiveHUD>();
             if (roomVisuals != null) roomVisuals.BindTo(map);
             if (!externalRunFlow) StartCoroutine(GenerateMap());
         }

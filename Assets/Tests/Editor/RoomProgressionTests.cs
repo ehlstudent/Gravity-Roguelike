@@ -8,6 +8,15 @@ namespace GravityRoguelike.Tests
 {
     public class RoomProgressionTests
     {
+        [TestCase(1f, 0f, -90f)]
+        [TestCase(0f, 1f, 0f)]
+        [TestCase(-1f, 0f, 90f)]
+        [TestCase(0f, -1f, -180f)]
+        public void ExitArrowPointsAlongScreenDirection(float x, float y, float expected)
+        {
+            Assert.That(GravityRoguelike.UI.PortalObjectiveHUD.BearingAngle(new Vector2(x, y)),
+                Is.EqualTo(expected).Within(.001f));
+        }
         private GameObject root;
         private ProceduralGameplayDemo demo;
         private Portal[] exits;
