@@ -12,7 +12,10 @@ namespace GravityRoguelike.UI
     /// <summary>Front end for MainMenuDemo. Returning to the tavern preserves the current run.</summary>
     public class FrontEndMenu : MonoBehaviour
     {
-        public enum Screen { Hidden, Start, Main, Shop, Pause }
+        public enum Screen { Hidden, Start, Main, Shop, Pause, Death }
+        [SerializeField, Min(0.1f)] private float deathFadeDuration = 2f;
+        private float deathElapsed;
+        private bool deathButtonsShown;
         public Screen CurrentScreen { get; private set; }
         public bool IsOpen => CurrentScreen != Screen.Hidden;
         private static FrontEndMenu active;
@@ -47,15 +50,16 @@ namespace GravityRoguelike.UI
             {
                 var events = new GameObject("Menu EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
                 events.transform.SetParent(transform, false);
-                events.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();
+                menuInput = events.GetComponent<InputSystemUIInputModule>();
+                menuInput.AssignDefaultActions();
             }
             else
             {
                 // CharacterSelectUI creates its EventSystem as a child, then hides itself
                 // after confirmation. Keep that shared input system alive for the pause menu.
                 EventSystem.current.transform.SetParent(transform, false);
+                menuInput = EventSystem.current.GetComponent<InputSystemUIInputModule>();
             }
-            menuInput = EventSystem.current.GetComponent<InputSystemUIInputModule>();
             // Fit artwork and content together inside a 16:9 panel; do not stretch the parchment.
             var black = Rect("Letterbox", root.transform);
             Stretch(black);
@@ -83,7 +87,7 @@ namespace GravityRoguelike.UI
                 var child = page.GetChild(i);
                 if (child != background.transform) { child.gameObject.SetActive(false); Destroy(child.gameObject); }
             }
-            bool pause = screen == Screen.Pause;
+            bool pause = screen == Screen.Pause || screen == Screen.Death;
             page.parent.GetComponent<Image>().enabled = !pause;
             background.gameObject.SetActive(!pause);
             shade.color = new Color(0, 0, 0, pause ? 0.72f : 0);
@@ -111,6 +115,11 @@ namespace GravityRoguelike.UI
                 Label("SHOP", .5f, .81f, 50, ink);
                 Button("Zurück", .5f, .20f, () => Show(Screen.Main));
             }
+            else if (screen == Screen.Death)
+            {
+                Label("YOU DIED", .5f, .66f, 80, new Color(.8f, .12f, .16f));
+                shade.color = new Color(0, 0, 0, .35f);
+            }
             else if (pause)
             {
                 Label("PAUSE", .5f, .67f, 56, Color.white);
@@ -132,6 +141,13 @@ namespace GravityRoguelike.UI
             // Do not steal ownership from level-up selection or hit-stop.
             if (IsOpen || flow.CurrentState != RunFlowController.RunState.Playing || flow.Player == null || Time.timeScale <= 0) return false;
             previousScale = Time.timeScale;
+            HoldPause();
+            Show(Screen.Pause);
+            return true;
+        }
+
+        private void HoldPause()
+        {
             holdsPause = true;
             suspended.Clear();
             var uiActions = new HashSet<InputAction>();
@@ -151,13 +167,50 @@ namespace GravityRoguelike.UI
             }
             foreach (var action in uiActions) action.Enable();
             Time.timeScale = 0;
-            Show(Screen.Pause);
-            return true;
+        }
+
+        public void ShowDeath()
+        {
+            resumePending = false;
+            // A lethal hit may already have activated hit-stop. Respawning must
+            // restore normal play, never a captured zero time scale.
+            previousScale = 1f;
+            if (!holdsPause) HoldPause();
+            deathElapsed = 0f;
+            deathButtonsShown = false;
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+            Show(Screen.Death);
+        }
+
+        private void UpdateDeath(float deltaTime)
+        {
+            deathElapsed += deltaTime;
+            float fade = Mathf.Clamp01(deathElapsed / deathFadeDuration);
+            shade.color = new Color(0, 0, 0, Mathf.Lerp(.35f, 1f, fade));
+            if (deathButtonsShown || deathElapsed < deathFadeDuration + 2f) return;
+            deathButtonsShown = true;
+            Button("Respawn", .5f, .49f, () => ChooseDeathAction(0));
+            Button("Respawn & Change Character", .5f, .37f, () => ChooseDeathAction(1));
+            Button("Back to Menu", .5f, .25f, () => ChooseDeathAction(2));
+        }
+
+        private void ChooseDeathAction(int action)
+        {
+            if (CurrentScreen != Screen.Death || !deathButtonsShown) return;
+            Hide();
+            ReleasePause();
+            if (action == 2) flow.LeaveDeadRun();
+            else flow.RespawnAfterDeath(action == 1);
         }
 
         private void Update()
         {
             if (root == null) return;
+            if (CurrentScreen == Screen.Death)
+            {
+                UpdateDeath(Time.unscaledDeltaTime);
+                return;
+            }
             if (resumePending)
             {
                 // Release the menu click/key before enabling combat input again.

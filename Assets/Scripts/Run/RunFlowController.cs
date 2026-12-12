@@ -6,13 +6,14 @@ using GravityRoguelike.World.Visuals;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using GravityRoguelike.Progression;
+using GravityRoguelike.Combat;
 
 namespace GravityRoguelike.Run
 {
     [DefaultExecutionOrder(-200)]
     public class RunFlowController : MonoBehaviour
     {
-        public enum RunState { GeneratingMap, SelectingClass, SpawningPlayer, Playing }
+        public enum RunState { GeneratingMap, SelectingClass, SpawningPlayer, Playing, Dead, Menu }
         [SerializeField] private ProceduralGameplayDemo generator;
         [Tooltip("A fixed prefab footprint shared by all classes. Selection never changes route validation.")]
         [SerializeField] private GameObject clearancePrefab;
@@ -31,6 +32,8 @@ namespace GravityRoguelike.Run
         public event Action<RunState> StateChanged;
         private Transform previewAnchor;
         private bool busy;
+        private ClassDefinition lastChoice;
+        private Health playerHealth;
 
         private void Awake()
         {
@@ -68,7 +71,7 @@ namespace GravityRoguelike.Run
             if (!busy) StartCoroutine(GenerateAndSelect());
         }
 
-        private IEnumerator GenerateAndSelect()
+        private IEnumerator GenerateAndSelect(ClassDefinition automaticChoice = null)
         {
             busy = true;
             SetState(RunState.GeneratingMap);
@@ -81,7 +84,13 @@ namespace GravityRoguelike.Run
                 selectionUI.ShowFailure("Generation could not find a valid route. Check the Console, then press R to retry.");
                 yield break;
             }
-            ShowSelection();
+            if (automaticChoice == null) ShowSelection();
+            else
+            {
+                SetState(RunState.SelectingClass);
+                selectionUI.gameObject.SetActive(false);
+                SelectedClass.Confirm(automaticChoice);
+            }
         }
 
         private void ShowSelection()
@@ -107,8 +116,12 @@ namespace GravityRoguelike.Run
             SetState(RunState.SpawningPlayer);
             GameObject instance = Instantiate(choice.PlayerPrefab, generator.StartSpawnPosition, Quaternion.identity);
             Player = instance.GetComponent<PlayerController2D>();
+            lastChoice = choice;
+            playerHealth = Player.GetComponent<Health>();
+            playerHealth.Died += OnPlayerDied;
             generator.BeginPlay(Player);
             cameraFollow.SetTarget(Player.transform, true);
+            if (backdrop != null) backdrop.enabled = true;
             SetState(RunState.Playing);
         }
 
@@ -127,6 +140,8 @@ namespace GravityRoguelike.Run
 
         private IEnumerator RemovePlayer()
         {
+            if (playerHealth != null) playerHealth.Died -= OnPlayerDied;
+            playerHealth = null;
             generator.SuspendPlay();
             cameraFollow.SetTarget(null);
             if (Player != null) { Player.gameObject.SetActive(false); Destroy(Player.gameObject); Player = null; }
@@ -140,9 +155,48 @@ namespace GravityRoguelike.Run
 
         private void Update()
         {
+            if (CurrentState == RunState.Dead) return;
             if (!enableDemoKeys || busy || (frontEnd != null && frontEnd.IsOpen) || Keyboard.current == null) return;
             if (Keyboard.current[reselectKey].wasPressedThisFrame) ReturnToSelection();
             else if (Keyboard.current[regenerateKey].wasPressedThisFrame) RegenerateRun();
+        }
+
+        private void OnPlayerDied()
+        {
+            if (CurrentState != RunState.Playing) return;
+            SetState(RunState.Dead);
+            if (frontEnd == null)
+            {
+                frontEnd = gameObject.AddComponent<FrontEndMenu>();
+                frontEnd.Initialize(this);
+            }
+            frontEnd.ShowDeath();
+        }
+
+        public void RespawnAfterDeath(bool changeCharacter)
+        {
+            if (busy || CurrentState != RunState.Dead) return;
+            StartCoroutine(GenerateAndSelect(changeCharacter ? null : lastChoice));
+        }
+
+        public void LeaveDeadRun()
+        {
+            if (!busy && CurrentState == RunState.Dead) StartCoroutine(LeaveDeadRunRoutine());
+        }
+
+        private IEnumerator LeaveDeadRunRoutine()
+        {
+            busy = true;
+            yield return RemovePlayer();
+            SelectedClass.Clear();
+            SetState(RunState.Menu);
+            busy = false;
+            frontEnd.Show(FrontEndMenu.Screen.Main);
+        }
+
+        private void OnDestroy()
+        {
+            if (playerHealth != null) playerHealth.Died -= OnPlayerDied;
         }
 
         private void SetState(RunState next)
