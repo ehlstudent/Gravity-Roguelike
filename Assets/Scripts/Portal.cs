@@ -22,6 +22,13 @@ public class Portal : MonoBehaviour
 
     private bool isLoading;
     private Vector2? sameSceneArrival;
+    public bool Locked { get; private set; }
+    public void SetLocked(bool locked)
+    {
+        Locked = locked;
+        var visual = GetComponent<SpriteRenderer>();
+        if (visual != null) visual.color = locked ? new Color(1f, .12f, .12f) : new Color(.7f, .25f, 1f);
+    }
 
     // The demo supplies a physics-validated arrival after generating its static cave.
     public bool Used => isLoading;
@@ -42,7 +49,7 @@ public class Portal : MonoBehaviour
         // Identify the player by its component instead of a tag string.
         // GetComponentInParent also works if the collider sits on a child object.
         var player = other.GetComponentInParent<PlayerController2D>();
-        if (isLoading || player == null) return;
+        if (Locked || isLoading || player == null) return;
 
         if (sameSceneArrival.HasValue)
         {
