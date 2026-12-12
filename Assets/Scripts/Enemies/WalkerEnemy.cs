@@ -28,28 +28,57 @@ public class WalkerEnemy : Enemy
     private float currentSpeed;                              // the speed we are really using right now
     [SerializeField] private float yieldCooldown = 0.1f;   // pause between yield decisions, stops tick-by-tick flipping
     private float noYieldUntil;                          // Time.time until which this walker won't flip again
+    private Collider2D bodyCollider;
+    private readonly List<RaycastHit2D> wallHits = new List<RaycastHit2D>(8);
+    private const float WallSkin = 0.02f;
 
     // Extends the Enemy setup (Health subscription, rb), then stops the body from tumbling.
     protected override void Awake()
     {
         base.Awake();                 // must come first: caches rb and subscribes to Health
         rb.freezeRotation = true;     // rb now comes from Enemy
+        bodyCollider = GetComponent<Collider2D>();
     }
 
     // Each physics tick: decide how fast to walk along the ground, then build the velocity.
     private void FixedUpdate()
     {
-        if (IsStunned) return;
+        if (IsStunned || roomGrid == null || roomGrid.solid == null || player == null) return;
         Vector2Int g = roomGrid.gravity;
         Vector2 gravityDir = new Vector2(g.x, g.y);
         Vector2 tangent = new Vector2(-g.y, g.x);   // along the ground, works for all four gravities
-        Vector2Int cell = roomGrid.WorldToCell(rb.position);
+        // Slime pivots are at their feet. Use the body centre so contact rounding
+        // cannot classify a grounded slime as being inside the floor tile.
+        Vector2Int cell = roomGrid.WorldToCell(bodyCollider != null ? (Vector2)bodyCollider.bounds.center : rb.position);
 
         float tangentSpeed = state == State.Patrolling
             ? PatrolSpeed(cell, g)
             : ChaseSpeed(cell, g, tangent);
 
+        tangentSpeed = LimitSpeedAtWall(tangent, tangentSpeed);
         rb.linearVelocity = ComputeVelocity(gravityDir, tangent, tangentSpeed);
+    }
+
+    // Test the actual body, rather than only its grid cell. This stops wide slimes
+    // from repeatedly being driven into a wall and pushed back by the solver.
+    private float LimitSpeedAtWall(Vector2 tangent, float speed)
+    {
+        if (bodyCollider == null || Mathf.Approximately(speed, 0f)) return speed;
+        var filter = new ContactFilter2D { useTriggers = false };
+        filter.SetLayerMask(1 << roomGrid.solid.gameObject.layer);
+        Vector2 direction = tangent * Mathf.Sign(speed);
+        float distance = Mathf.Abs(speed) * Time.fixedDeltaTime + WallSkin;
+        wallHits.Clear();
+        bodyCollider.Cast(direction, filter, wallHits, distance);
+        foreach (RaycastHit2D hit in wallHits)
+        {
+            // Ignore floor contacts and other objects sharing the terrain layer.
+            if (hit.collider.GetComponentInParent<UnityEngine.Tilemaps.Tilemap>() != roomGrid.solid
+                || Vector2.Dot(hit.normal, -direction) < 0.7f) continue;
+            speed = Mathf.Sign(speed) * Mathf.Min(Mathf.Abs(speed),
+                Mathf.Max(0f, hit.distance - WallSkin) / Time.fixedDeltaTime);
+        }
+        return speed;
     }
 
     // Keeps the physics-driven fall speed and adds walking speed along the ground.
@@ -79,21 +108,28 @@ public class WalkerEnemy : Enemy
 
         if (!roomGrid.IsStandable(cell)) return 0f;   // in the air: just fall
 
-        TurnIfAtEdge(cell, g);
+        if (!TurnIfAtEdge(cell, g)) return 0f;
         return patrolSign * walkSpeed;
     }
 
     // Reverses direction at walls and ledges, once the walker reached the middle of its cell.
-    private void TurnIfAtEdge(Vector2Int cell, Vector2Int g)
+    private bool TurnIfAtEdge(Vector2Int cell, Vector2Int g)
     {
         Vector2Int tangent = new Vector2Int(-g.y, g.x);
         Vector2Int next = cell + tangent * patrolSign;
 
+        // On a one-cell island neither direction is safe. Stay still instead of
+        // crossing the centre and reversing direction every physics tick.
+        bool canContinue = roomGrid.IsStandable(next);
+        bool canReverse = roomGrid.IsStandable(cell - tangent * patrolSign);
+        if (!canContinue && !canReverse) return false;
+
         Vector2 offset = rb.position - roomGrid.CellToWorld(cell);
         float progress = Vector2.Dot(offset, new Vector2(tangent.x, tangent.y) * patrolSign);
 
-        if (progress >= 0f && !roomGrid.IsStandable(next))
+        if (progress >= 0f && !canContinue)
             patrolSign = -patrolSign;
+        return true;
     }
 
     // True if the player is close, visible, and the walker is not in its "gave up" pause.

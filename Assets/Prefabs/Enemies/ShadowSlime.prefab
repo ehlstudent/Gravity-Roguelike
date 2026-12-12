@@ -197,7 +197,7 @@ MonoBehaviour:
   bodyRadius: 0.4
   repathInterval: 0.1
   giveUpCooldown: 2
-  jumpHeightInCells: 1.1
+  jumpHeightInCells: 1.32
   chaseSpeed: 2.5
   chaseAcceleration: 4
 --- !u!114 &6088938077838605121
