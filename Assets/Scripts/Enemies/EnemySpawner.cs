@@ -43,23 +43,51 @@ public class EnemySpawner : MonoBehaviour
 
     /// <summary>Uses the existing spawn rules after a generated room and its arrival are known.</summary>
     public int SpawnInRoom(RoomGrid grid, Transform target, RectInt bounds, Vector2 entry,
-        Vector2 exit, int roomSeed)
+        Vector2 exit, int roomSeed, System.Action<Enemy> onSpawned = null)
     {
         roomGrid = grid;
         player = target;
-        rng = new System.Random(roomSeed);
+        var plan = PlanRoom(grid, bounds, entry, exit, roomSeed);
+        foreach (var spawn in plan)
+        {
+            Enemy enemy = Instantiate(spawn.prefab, grid.CellToWorld(spawn.cell), Quaternion.identity);
+            enemy.Init(grid, target);
+            spawned.Add(enemy);
+            onSpawned?.Invoke(enemy);
+        }
+        return plan.Count;
+    }
+
+    // Used before accepting a room as well as when spawning: the same seed and
+    // candidate rules guarantee that a kill gate has enough actual opponents.
+    public int PlannedCount(RoomGrid grid, RectInt bounds, Vector2 entry, Vector2 exit, int roomSeed)
+        => PlanRoom(grid, bounds, entry, exit, roomSeed).Count;
+
+    private List<(Enemy prefab, Vector2Int cell)> PlanRoom(RoomGrid grid, RectInt bounds,
+        Vector2 entry, Vector2 exit, int roomSeed)
+    {
+        roomGrid = grid;
+        var random = new System.Random(roomSeed);
+        var plan = new List<(Enemy prefab, Vector2Int cell)>();
         List<Vector2Int> cells = grid.GetReachableCells(grid.WorldToCell(entry));
         cells.RemoveAll(cell => !bounds.Contains(cell)
             || Vector2.Distance(grid.CellToWorld(cell), entry) < minDistanceFromPlayer
             || Vector2.Distance(grid.CellToWorld(cell), exit) < minDistanceFromPlayer);
-        int count = 0;
+        if (enemies == null) return plan;
         foreach (EnemySpawnEntry configuration in enemies)
+        {
+            if (configuration == null || configuration.prefab == null) continue;
             for (int i = 0; i < configuration.count; i++)
             {
-                if (!SpawnRandom(configuration.prefab, cells)) break;
-                count++;
+                var candidates = cells.FindAll(cell => configuration.prefab.CanSpawnAt(grid, cell)
+                    && BodyFits(configuration.prefab, cell));
+                if (candidates.Count == 0) break;
+                Vector2Int chosen = candidates[random.Next(candidates.Count)];
+                cells.Remove(chosen);
+                plan.Add((configuration.prefab, chosen));
             }
-        return count;
+        }
+        return plan;
     }
 
     /// <summary>Clears the previous run before its collision map is replaced.</summary>
