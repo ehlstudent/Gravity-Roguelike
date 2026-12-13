@@ -132,9 +132,11 @@ public class EnemySpawner : MonoBehaviour
         BoxCollider2D box = prefab.GetComponent<BoxCollider2D>();
         if (box == null) return true;
         Vector2 scale = prefab.transform.lossyScale;
-        Vector2 center = roomGrid.CellToWorld(cell) + Vector2.Scale(box.offset, scale);
+        float angle = Vector2.SignedAngle(Vector2.down, roomGrid.GravityAt(cell));
+        Vector2 offset = Quaternion.Euler(0, 0, angle) * Vector2.Scale(box.offset, scale);
+        Vector2 center = roomGrid.CellToWorld(cell) + offset;
         Vector2 size = Vector2.Scale(box.size, new Vector2(Mathf.Abs(scale.x), Mathf.Abs(scale.y)));
-        return Physics2D.OverlapBox(center, size, 0, 1 << roomGrid.solid.gameObject.layer) == null;
+        return Physics2D.OverlapBox(center, size, angle, 1 << roomGrid.solid.gameObject.layer) == null;
     }
 
     // Keeps counts from going negative when typed in the Inspector.

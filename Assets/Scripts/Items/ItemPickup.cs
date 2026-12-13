@@ -126,9 +126,9 @@ namespace GravityRoguelike.Items
             return null;
         }
         /// <summary>Current gravity angle in degrees (0 if there is no GravityRotator in the scene).</summary>
-        private static float CurrentGravityAngle()
+        private float CurrentGravityAngle()
         {
-            return GravityRotator.Instance != null ? GravityRotator.Instance.GravityAngle : 0f;
+            return Vector2.SignedAngle(Vector2.down, GravityRoguelike.World.RoomGravityField.DownAt(transform.position));
         }
     }
 }

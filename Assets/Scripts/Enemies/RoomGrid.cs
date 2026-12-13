@@ -1,4 +1,5 @@
 using UnityEngine;
+using GravityRoguelike.World;
 using UnityEngine.Tilemaps;
 using System.Collections.Generic;
 
@@ -11,6 +12,8 @@ public class RoomGrid : MonoBehaviour
         GravityRotator.Instance != null
             ? Vector2Int.RoundToInt(GravityRotator.Instance.GravityRotation * Vector2.down)
             : Vector2Int.down;
+
+    public Vector2Int GravityAt(Vector2Int cell) => RoomGravityField.DownAt(CellToWorld(cell));
 
     static readonly Vector2Int[] Dirs =
     { Vector2Int.up, Vector2Int.down, Vector2Int.left, Vector2Int.right };
@@ -43,6 +46,7 @@ public class RoomGrid : MonoBehaviour
     // step (a "jump"), or straight along gravity when in the air.
     public IEnumerable<Vector2Int> WalkingNeighbors(Vector2Int c)
     {
+        Vector2Int gravity = GravityAt(c);
         Vector2Int tangent = new Vector2Int(-gravity.y, gravity.x);
 
         if (!IsStandable(c))
@@ -73,7 +77,7 @@ public class RoomGrid : MonoBehaviour
         solid.HasTile(new Vector3Int(c.x, c.y, 0));
 
     public bool IsStandable(Vector2Int c) =>
-        !IsSolid(c) && IsSolid(c + gravity);
+        !IsSolid(c) && IsSolid(c + GravityAt(c));
 
     public Vector2Int WorldToCell(Vector2 w)
     {
@@ -121,7 +125,7 @@ public class RoomGrid : MonoBehaviour
         {
             if (IsStandable(c)) { ground = c; return true; }
             if (IsSolid(c)) break;     // started inside a wall: no valid ground
-            c += gravity;
+            c += GravityAt(c);
         }
         ground = c;
         return false;

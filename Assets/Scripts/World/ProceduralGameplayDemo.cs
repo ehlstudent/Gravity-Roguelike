@@ -54,6 +54,41 @@ namespace GravityRoguelike.World
             spawnFootprint = footprint;
         }
 
+        [Header("Fractured rooms")]
+        [SerializeField] private bool fracturedGravity;
+        [SerializeField] private FractureSettings fracture = new FractureSettings();
+        [SerializeField] private Material sectionFlowMaterial;
+        private readonly Dictionary<int, RoomGravityField> fields = new Dictionary<int, RoomGravityField>();
+
+        private void ClearFields()
+        {
+            foreach (var field in fields.Values)
+            {
+                field.gameObject.SetActive(false);
+                Destroy(field.gameObject);
+            }
+            fields.Clear();
+        }
+
+        private void CreateFields(WorldData world)
+        {
+            ClearFields();
+            foreach (var room in world.Rooms)
+            {
+                RectInt grid = room.Bounds;
+                Vector2 min = map.CellToWorld((Vector3Int)grid.min);
+                Vector2 max = map.CellToWorld((Vector3Int)grid.max);
+                var field = new GameObject($"Room {room.Id} Gravity").AddComponent<RoomGravityField>();
+                field.transform.SetParent(transform, false);
+                field.Initialize(Rect.MinMaxRect(min.x, min.y, max.x, max.y), InitialField(room, RoomCount - 1),
+                    (min + max) * 0.5f, fracture);
+                fields.Add(room.Id, field);
+            }
+        }
+
+        private int InitialField(RoomData room, int slot) => RoomGravityField.SeedConfiguration(room.Seed, slot,
+            fracture.nonSouthChance.Evaluate(slot / (float)(RoomCount - 1)));
+
         private bool generating;
         private string status;
         private ShowcaseRouteClearance clearance;
@@ -123,6 +158,7 @@ namespace GravityRoguelike.World
             if (generating) throw new InvalidOperationException("Map generation is already running.");
             if (roomVisuals != null) roomVisuals.BindTo(map);
             generating = true;
+            ClearFields();
             ClearRoomKills();
             ClearBoss();
             playing = false;
@@ -191,6 +227,7 @@ namespace GravityRoguelike.World
             }
             roomRenderer.Clear();
             if (itemSpawner != null) itemSpawner.Clear();
+            ClearFields();
             playing = false;
             status = $"LEVEL GENERATION FAILED — input seed {initial}\n{reason}";
             Debug.LogWarning(status, this);
@@ -201,6 +238,7 @@ namespace GravityRoguelike.World
         {
             var world = RoomPlacementGenerator.Generate(new RectInt(0, 0, 120, 80), candidate,
                 10, 18, 32, 14, 24, 3, 500).World;
+            if (fracturedGravity) CreateFields(world);
             var rooms = new List<RoomData>();
             foreach (var room in world.Rooms)
             {
@@ -213,6 +251,7 @@ namespace GravityRoguelike.World
             map.GetComponent<TilemapCollider2D>().ProcessTilemapChanges();
             Physics2D.SyncTransforms();
 
+            using var replay = fracturedGravity ? new SectionRouteReplay(map, PlayerFootprint) : null;
             var order = new System.Random(candidate);
             for (int i = rooms.Count - 1; i > 0; i--)
             {
@@ -236,8 +275,16 @@ namespace GravityRoguelike.World
                     if (used.Contains(room.Id)) continue;
                     if (evaluations++ >= maxRoomPairEvaluations) return false;
                     bool final = slot == RoomCount - 1;
-                    var leg = FindLeg(room, final ? goal.GetComponent<BoxCollider2D>() : portal.GetComponent<BoxCollider2D>(),
-                        final ? goalLegs : portalLegs);
+                    if (fracturedGravity)
+                    {
+                        var field = fields[room.Id];
+                        field.Initialize(field.Bounds, InitialField(room, slot), field.Bounds.center, fracture);
+                    }
+                    var marker = final ? goal.GetComponent<BoxCollider2D>() : portal.GetComponent<BoxCollider2D>();
+                    var leg = fracturedGravity
+                        ? SectionRouteSearch.Find(room, fields[room.Id], playerBox, marker, clearance, replay,
+                            MinRequiredGravityRotations, MaxRequiredGravityRotations, MinStartGoalDistance, MaxPlacementEvaluations)
+                        : FindLeg(room, marker, final ? goalLegs : portalLegs);
                     if (!leg.Succeeded || !clearance.TryGroundedSpawn(room, leg.Start.Value, playerBox, out spawns[slot])) continue;
                     if (slot == BossRoomIndex)
                     {
@@ -267,13 +314,17 @@ namespace GravityRoguelike.World
             {
                 var room = selected[i];
                 var leg = legs[i];
-                roomTurns[i] = TurnKeys(leg);
+                roomTurns[i] = leg.SectionTurnKeys ?? TurnKeys(leg);
+                if (fracturedGravity) fields[room.Id].SetEntry(spawns[i]);
                 exclusions.Add(SpawnBounds(playerBox, spawns[i]));
                 if (itemSpawner != null)
                     itemSpawner.SpawnInRoom(room, leg.Start.Value, leg.Goal.Value,
                         unchecked(candidate * 31 + room.Seed), cell => clearance.Center(room, cell), leg.RestingCosts);
             }
             if (roomVisuals != null) roomVisuals.SetDecorationExclusions(exclusions.ToArray());
+            if (fracturedGravity)
+                foreach (var field in fields.Values)
+                    field.gameObject.AddComponent<SectionGravityDisplay>().Initialize(field, sectionFlowMaterial);
             routeRooms = selected;
             routeSpawns = spawns;
             routeLegs = legs;
@@ -305,6 +356,7 @@ namespace GravityRoguelike.World
             body.angularVelocity = 0;
             var gravity = GravityRotator.Instance;
             if (gravity == null) gravity = new GameObject("Gravity Rotator (auto)").AddComponent<GravityRotator>();
+            gravity.BindPlayer(player);
             gravity.enabled = true;
             ClearRoomKills();
             bossDefeated = false;

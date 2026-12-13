@@ -305,6 +305,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9581fbc329eeb714fb0d0f376f3e5a3d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GravityRoguelike.Combat.ArrowProjectile
+  gravityInfluence: 0.12
   speed: 12
   damage: 1
   lifetime: 3

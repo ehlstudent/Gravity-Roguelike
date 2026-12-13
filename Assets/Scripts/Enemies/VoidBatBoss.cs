@@ -42,6 +42,7 @@ public class VoidBatBoss : Enemy
         if (visual == null) visual = GetComponentInChildren<SpriteRenderer>();
         rb.bodyType = RigidbodyType2D.Kinematic;
         rb.gravityScale = 0;
+        localGravity.gravityInfluence = 0;
         body.isTrigger = true; // No player pushing; dash contact is handled explicitly.
         warning = GetComponent<LineRenderer>();
         if (warning != null) warning.enabled = false;
@@ -49,8 +50,8 @@ public class VoidBatBoss : Enemy
 
     private void OnEnable()
     {
-        GravityRotator.GravityChanged += AlignWithGravity;
-        AlignWithGravity(Vector2Int.RoundToInt(Physics2D.gravity.normalized));
+        localGravity.DirectionChanged += AlignWithGravity;
+        AlignWithGravity(Vector2Int.RoundToInt(localGravity.Down));
     }
 
     private void AlignWithGravity(Vector2Int down)
@@ -100,7 +101,7 @@ public class VoidBatBoss : Enemy
         switch (CurrentPhase)
         {
             case Phase.Approach:
-                Follow(center - Physics2D.gravity.normalized * 3f + new Vector2(-Physics2D.gravity.normalized.y, Physics2D.gravity.normalized.x) * orbitSide * 3f);
+                Follow(center - localGravity.Down * 3f + new Vector2(-localGravity.Down.y, localGravity.Down.x) * orbitSide * 3f);
                 if (timer <= 0 && Vector2.Distance(rb.position, center) <= attackRange && !Physics2D.Linecast(rb.position, center, GroundMask))
                 {
                     aim = (center - rb.position).normalized;
@@ -124,7 +125,7 @@ public class VoidBatBoss : Enemy
                 if (!Move(aim * dashSpeed * Time.fixedDeltaTime) || timer <= 0)
                 {
                     orbitSide = -orbitSide;
-                    Vector2 down = Physics2D.gravity.normalized;
+                    Vector2 down = localGravity.Down;
                     flightTarget = rb.position - down * 6f + new Vector2(-down.y, down.x) * orbitSide * 4f;
                     path = null; repathAt = 0;
                     Enter(Phase.Takeoff, repositionDuration);
@@ -220,7 +221,7 @@ public class VoidBatBoss : Enemy
     }
     private void OnDisable()
     {
-        GravityRotator.GravityChanged -= AlignWithGravity;
+        localGravity.DirectionChanged -= AlignWithGravity;
         ClearShots();
         if (warning != null) warning.enabled = false;
     }

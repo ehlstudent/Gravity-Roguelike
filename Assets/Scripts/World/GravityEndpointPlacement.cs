@@ -15,6 +15,7 @@ namespace GravityRoguelike.World
         public int EvaluatedPairs { get; internal set; }
         public IReadOnlyList<PlayerState> Path { get; internal set; }
         internal IReadOnlyDictionary<Vector2Int, int> RestingCosts { get; set; }
+        internal string SectionTurnKeys { get; set; }
         public string FailureReason { get; internal set; }
     }
 

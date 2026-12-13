@@ -180,6 +180,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6046eaa32e224f74b94f709c686f751e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  gravityInfluence: 0.12
   speed: 9
   damage: 1
   lifetime: 5

@@ -52,5 +52,5 @@ public class BatBehaviour : Enemy
 
     // Bat: needs a solid cell on the "up" side (opposite of gravity) to hang from.
     public override bool CanSpawnAt(RoomGrid grid, Vector2Int cell) => 
-        grid.IsSolid(cell - grid.gravity);
+        grid.IsSolid(cell - grid.GravityAt(cell));
 }
