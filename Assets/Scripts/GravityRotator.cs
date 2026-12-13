@@ -1,4 +1,5 @@
 using UnityEngine;
+using GravityRoguelike.World;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
@@ -27,6 +28,7 @@ public class GravityRotator : MonoBehaviour
     private static void ResetStatics()
     {
         Instance = null;
+        SectionRotated = null;
         GravityChanged = null; // reset event used by enemies (bat)
         RotationBlocked = null;
         SceneManager.sceneLoaded -= OnSceneLoaded;
@@ -72,8 +74,17 @@ public class GravityRotator : MonoBehaviour
     private Vector2 defaultGravity;
     private float gravityStrength;
     private float cooldownTimer;
+    private GravityBody followedBody;
+    public static event System.Action<RoomGravityField, int, Vector2Int> SectionRotated;
+    public void BindPlayer(PlayerController2D target)
+    {
+        player = target;
+        followedBody = target.GetComponent<GravityBody>();
+        cooldownTimer = 0f;
+    }
 
     /// <summary>Seconds until the next rotation is allowed (0 = ready). Useful for UI.</summary>
+    public float TurnCooldown => cooldown;
     public float CooldownRemaining => Mathf.Max(0f, cooldownTimer);
 
     /// <summary>0..1, 1 = ready. Useful for a cooldown bar.</summary>
@@ -144,6 +155,22 @@ public class GravityRotator : MonoBehaviour
             RotationBlocked?.Invoke(cooldownTimer);
             return;
         }
+        if (Time.timeScale <= 0f || GravityRoguelike.UI.FrontEndMenu.BlocksGameplay) return;
+        if (followedBody != null && followedBody.isActiveAndEnabled)
+        {
+            followedBody.Sample();
+            var field = followedBody.Field;
+            if (field != null)
+            {
+                field.Rotate(followedBody.Section, leftPressed);
+                followedBody.Sample();
+                Vector2Int down = Vector2Int.RoundToInt(followedBody.Down);
+                cooldownTimer = cooldown;
+                SectionRotated?.Invoke(field, followedBody.Section, down);
+                GravityChanged?.Invoke(down);
+                return;
+            }
+        }
         if (onlyWhenGrounded && player != null && !player.IsGrounded)
         {
             RotationBlocked?.Invoke(0f);
@@ -157,6 +184,8 @@ public class GravityRotator : MonoBehaviour
     /// <summary>Rotates the gravity by the given angle in degrees.</summary>
     public void Rotate(float degrees)
     {
+        // Portal arrivals and run resets request a legacy global reset. Fields keep their own state.
+        if (RoomGravityField.HasFields) return;
         GravityAngle = Mathf.Repeat(GravityAngle + degrees, 360f);
 
         Vector2 down = GravityRotation * Vector2.down;

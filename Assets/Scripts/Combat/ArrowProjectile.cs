@@ -1,4 +1,5 @@
 using UnityEngine;
+using GravityRoguelike.World;
 
 namespace GravityRoguelike.Combat
 {
@@ -17,6 +18,8 @@ namespace GravityRoguelike.Combat
         [SerializeField] private bool hurtOwnerAfterBounce = true;
         [Tooltip("Logs the reason every time a blob disappears.")]
         [SerializeField] private bool debugDespawn;
+        private GravityBody localGravity;
+        [SerializeField, Min(0f)] private float gravityInfluence = 0.35f;
         private Rigidbody2D body;
         // Set by upgrades via ConfigureUpgrades(). 0 means: no bounce / no explosion.
         private int bouncesLeft;
@@ -41,6 +44,8 @@ namespace GravityRoguelike.Combat
         private void Awake()
         {
             body = GetComponent<Rigidbody2D>();
+            localGravity = GravityBody.Attach(body);
+            localGravity.gravityInfluence = gravityInfluence;
             hitbox = GetComponent<BoxCollider2D>();
             filter = new ContactFilter2D { useTriggers = true };
             filter.SetLayerMask(collisionLayers);
@@ -96,6 +101,8 @@ namespace GravityRoguelike.Combat
 
             // Sweep the real arrow collider too: fast trigger projectiles must not tunnel through walls.
             Vector2 velocity = body.linearVelocity;
+            if (localGravity.Field != null && velocity.sqrMagnitude > 0.000001f)
+                body.rotation = Mathf.Atan2(velocity.y, velocity.x) * Mathf.Rad2Deg - 0f;
             int count = hitbox.Cast(velocity.normalized, filter, hits, velocity.magnitude * Time.fixedDeltaTime);
             int nearest = -1;
 

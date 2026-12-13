@@ -1,0 +1,117 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace GravityRoguelike.World
+{
+    internal static class SectionRouteSearch
+    {
+        private struct Landing
+        {
+            public Vector2Int Cell;
+            public int Config, Section, Parent, Cost;
+            public bool Clockwise;
+        }
+
+        public static GravityEndpointPlacementResult Find(RoomData room, RoomGravityField field, BoxCollider2D player,
+            BoxCollider2D marker, ShowcaseRouteClearance clearance, SectionRouteReplay replay, int minimum, int maximum,
+            int minDistance, int pairLimit)
+        {
+            var result = new GravityEndpointPlacementResult { FailureReason = "No physically verified section route within budget." };
+            var starts = new List<Vector2Int>();
+            for (int y = 1; y < room.Height-1; y++)
+            for (int x = 1; x < room.Width-1; x++)
+            {
+                var cell = new Vector2Int(x,y);
+                if (room.GetCell(cell) == CellType.Empty && room.GetCell(cell + Vector2Int.down) == CellType.Solid)
+                    starts.Add(cell);
+            }
+            var random = new System.Random(room.Seed);
+            for (int i = starts.Count-1; i > 0; i--)
+            {
+                int j = random.Next(i+1);
+                (starts[i], starts[j]) = (starts[j], starts[i]);
+            }
+            // A stable south-facing entry is a conservative subset compatible with the existing portal arrival pose.
+            int expansions = field.Settings.searchBudget, ticks = field.Settings.replayTickBudget;
+            var sectionMap = new int[room.Width,room.Height];
+            for (int y=0;y<room.Height;y++)
+            for (int x=0;x<room.Width;x++)
+                sectionMap[x,y] = field.SectionAt(clearance.Center(room,new Vector2Int(x,y)));
+            var trace = new int[room.Width,room.Height];
+            int traceId = 0;
+            foreach (var start in starts)
+            {
+                int first = sectionMap[start.x,start.y];
+                if (RoomGravityField.DirectionAt(field.Configuration,first) != GravityDirection.Down ||
+                    !clearance.TryGroundedSpawn(room,start,player,out var spawn) || field.SectionAt(spawn) != first) continue;
+                var nodes = new List<Landing> { new Landing { Cell=start, Config=field.Configuration, Section=first, Parent=-1 } };
+                var seen = new HashSet<(Vector2Int,int,int)> { (start,field.Configuration,first) };
+                var resting = new Dictionary<Vector2Int,int> { [start]=0 };
+                var goals = new List<int>();
+                // FIFO: each edge means one key press, followed by a hands-off fall and a safe cooldown wait.
+                for (int n=0; n<nodes.Count && expansions>0; n++)
+                {
+                    var current = nodes[n];
+                    if (current.Cost >= maximum) continue;
+                    expansions--;
+                    for (int turn=0; turn<2; turn++)
+                    {
+                        bool clockwise = turn == 0;
+                        int config = RoomGravityField.Turn(current.Config,current.Section,clockwise);
+                        Vector2Int cell = current.Cell;
+                        int section = current.Section;
+                        traceId++;
+                        bool settled = false;
+                        while (trace[cell.x,cell.y] != traceId)
+                        {
+                            trace[cell.x,cell.y] = traceId;
+                            var step = RoomGravityField.Axis(RoomGravityField.DirectionAt(config,section));
+                            Vector2Int next = cell + step;
+                            if (!room.ContainsLocal(next)) break;
+                            if (room.GetCell(next) == CellType.Solid) { settled = true; break; }
+                            cell = next;
+                            section = sectionMap[cell.x,cell.y];
+                        }
+                        if (!settled || !seen.Add((cell,config,section))) continue;
+                        int cost = current.Cost+1;
+                        nodes.Add(new Landing { Cell=cell, Section=section, Config=config, Parent=n, Cost=cost, Clockwise=clockwise });
+                        if (!resting.ContainsKey(cell)) resting.Add(cell,cost);
+                        if (resting[cell] >= minimum && Distance(start,cell) >= minDistance && cell != start)
+                            goals.Add(nodes.Count-1);
+                    }
+                }
+                goals.Sort((a,b) => {
+                    int distance = Distance(start,nodes[b].Cell).CompareTo(Distance(start,nodes[a].Cell));
+                    return distance != 0 ? distance : a.CompareTo(b);
+                });
+                int tries = 0;
+                foreach (int index in goals)
+                {
+                    if (tries++ >= 8) break;
+                    if (++result.EvaluatedPairs > pairLimit || ticks <= 0) return result;
+                    var path = new List<PlayerState>();
+                    var turns = new List<bool>();
+                    for (int i=index; i>=0; i=nodes[i].Parent)
+                    {
+                        Landing node = nodes[i];
+                        path.Add(new PlayerState(node.Cell, RoomGravityField.DirectionAt(node.Config,node.Section)));
+                        if (node.Parent >= 0) turns.Add(node.Clockwise);
+                    }
+                    path.Reverse(); turns.Reverse();
+                    if (!replay.Accept(field,room,spawn,marker,path,turns,ref ticks)) continue;
+                    result.Start=start; result.Goal=nodes[index].Cell; result.Path=path;
+                    result.Distance=Distance(start,nodes[index].Cell); result.RestingCosts=resting;
+                    result.SectionTurnKeys=string.Join(" → ",turns.ConvertAll(t=>t ? "Q" : "E"));
+                    result.InitialGravity=GravityDirection.Down;
+                    result.MinimumRotations=resting[nodes[index].Cell]; result.FailureReason=null;
+                    return result;
+                }
+                if (expansions<=0 || ticks<=0) break;
+            }
+            return result;
+        }
+
+        private static int Distance(Vector2Int a, Vector2Int b) => Math.Abs(a.x-b.x)+Math.Abs(a.y-b.y);
+    }
+}

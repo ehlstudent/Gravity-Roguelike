@@ -1,7 +1,8 @@
 using GravityRoguelike.Combat;
 using UnityEngine;
+using GravityRoguelike.World;
 
-/// <summary>Gravity-independent enemy shot using the shared Health/DamageInfo hit system.</summary>
+/// <summary>Enemy shot using the shared Health/DamageInfo hit system.</summary>
 [RequireComponent(typeof(Rigidbody2D), typeof(BoxCollider2D))]
 public class BatProjectile : MonoBehaviour
 {
@@ -14,6 +15,8 @@ public class BatProjectile : MonoBehaviour
     [Tooltip("Authored sprite's forward angle, before rotating it into the flight direction.")]
     [SerializeField] private float spriteForwardAngle = -45f;
 
+    private GravityBody localGravity;
+    [SerializeField, Min(0f)] private float gravityInfluence = 0.12f;
     private Rigidbody2D body;
     private BoxCollider2D hitbox;
     private Transform owner;
@@ -26,6 +29,8 @@ public class BatProjectile : MonoBehaviour
     private void Awake()
     {
         body = GetComponent<Rigidbody2D>();
+        localGravity = GravityBody.Attach(body);
+        localGravity.gravityInfluence = gravityInfluence;
         hitbox = GetComponent<BoxCollider2D>();
         body.gravityScale = 0f;
         filter = new ContactFilter2D { useTriggers = true };
@@ -53,6 +58,8 @@ public class BatProjectile : MonoBehaviour
         if (owner == null || ownerHealth != null && ownerHealth.IsDead) { Despawn(); return; }
         // Sweep the actual collider, like ArrowProjectile, so fast trigger shots don't tunnel.
         Vector2 velocity = body.linearVelocity;
+        if (localGravity.Field != null && velocity.sqrMagnitude > 0.000001f)
+            body.rotation = Mathf.Atan2(velocity.y, velocity.x) * Mathf.Rad2Deg - spriteForwardAngle;
         int count = hitbox.Cast(velocity.normalized, filter, hits, velocity.magnitude * Time.fixedDeltaTime);
         int nearest = -1;
         for (int i = 0; i < count; i++)

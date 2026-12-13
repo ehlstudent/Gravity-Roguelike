@@ -1,4 +1,5 @@
 using UnityEngine;
+using GravityRoguelike.World;
 using UnityEngine.InputSystem;
 using GravityRoguelike.Combat;   // for DamageInfo
 
@@ -48,6 +49,14 @@ public class PlayerController2D : MonoBehaviour
     [Tooltip("Pushes the player out of walls after a gravity rotation (the collider is not exactly square).")]
     [SerializeField] private bool resolveOverlapAfterRotation = true;
 
+    private GravityBody localGravity;
+    public float RoomDepth01 => localGravity.RoomDepth01;
+    public event System.Action<float> RoomDepthChanged
+    {
+        add => GravitySource.DepthChanged += value;
+        remove => GravitySource.DepthChanged -= value;
+    }
+    private GravityBody GravitySource => localGravity != null ? localGravity : (localGravity = GravityBody.Attach(GetComponent<Rigidbody2D>()));
     private Rigidbody2D rb;
     private Collider2D bodyCollider;
     private readonly RaycastHit2D[] castHits = new RaycastHit2D[4];
@@ -95,6 +104,7 @@ public class PlayerController2D : MonoBehaviour
     private void Awake()
     {
         rb = GetComponent<Rigidbody2D>();
+        localGravity = GravitySource;
         bodyCollider = GetComponent<Collider2D>();
         baseMoveSpeed = moveSpeed;
 
@@ -105,11 +115,7 @@ public class PlayerController2D : MonoBehaviour
 
         // Rounded corners slide over the seams between tiles instead of catching on them.
         // The box is shrunk by the radius so the outer size stays the same.
-        if (bodyCollider is BoxCollider2D box && colliderEdgeRadius > 0f && box.edgeRadius <= 0f)
-        {
-            box.size -= Vector2.one * (2f * colliderEdgeRadius);
-            box.edgeRadius = colliderEdgeRadius;
-        }
+        if (bodyCollider is BoxCollider2D box) ConfigureCorners(box);
 
         // Walls = the same layers as the ground; ignore triggers (items, portals, ...).
         wallFilter = new ContactFilter2D { useTriggers = false };
@@ -185,7 +191,7 @@ public class PlayerController2D : MonoBehaviour
         // Jump
         if (!knockbackLocked && !IsDashing && jumpBufferTimer > 0f && TryJump())
         {
-            upSpeed = jumpForce;
+            upSpeed = jumpForce * localGravity.JumpFactor;
             jumpBufferTimer = 0f;
         }
 
@@ -230,8 +236,7 @@ public class PlayerController2D : MonoBehaviour
         }
         // Extra gravity affects only this player and follows all four gravity directions.
         if (upSpeed < 0f)
-            upSpeed = Mathf.Max(-maxFallSpeed, upSpeed - Physics2D.gravity.magnitude * rb.gravityScale *
-                (fallMultiplier - 1f) * Time.fixedDeltaTime);
+            upSpeed = FallingVelocity(upSpeed, localGravity.Acceleration, localGravity.TerminalFactor, Time.fixedDeltaTime);
 
         // Don't keep pushing into a wall: that makes the player jitter, stick to the
         // wall while falling, or get caught on tile edges.
@@ -240,6 +245,19 @@ public class PlayerController2D : MonoBehaviour
 
         rb.linearVelocity = right * sideSpeed + up * upSpeed;
     }
+
+    internal void ConfigureCorners(BoxCollider2D box)
+    {
+        if (colliderEdgeRadius <= 0f || box.edgeRadius > 0f) return;
+        box.size -= Vector2.one * (2f * colliderEdgeRadius);
+        box.edgeRadius = colliderEdgeRadius;
+    }
+
+    // Shared with the isolated route replay; input-free falls use the exact controller cap and multiplier.
+    internal float FallingVelocity(float upSpeed, float acceleration, float terminalFactor, float dt) =>
+        Mathf.Max(-maxFallSpeed * terminalFactor, upSpeed - acceleration * (fallMultiplier - 1f) * dt);
+
+    internal bool ResolvesTurns => resolveOverlapAfterRotation;
 
     private bool TryStartDash()
     {
@@ -258,7 +276,7 @@ public class PlayerController2D : MonoBehaviour
         coyoteTimer = 0f;
         awaitingGroundSeparation = true;
         Vector2 right = transform.right;
-        rb.linearVelocity = right * Vector2.Dot(rb.linearVelocity, right) + (Vector2)transform.up * jumpForce;
+        rb.linearVelocity = right * Vector2.Dot(rb.linearVelocity, right) + (Vector2)transform.up * (jumpForce * localGravity.JumpFactor);
         return true;
     }
 
@@ -277,7 +295,8 @@ public class PlayerController2D : MonoBehaviour
 
     private void AlignToGravity()
     {
-        float targetAngle = GravityRotator.Instance != null ? GravityRotator.Instance.GravityAngle : 0f;
+        float targetAngle = localGravity.Field != null ? Vector2.SignedAngle(Vector2.down, localGravity.Down) :
+            GravityRotator.Instance != null ? GravityRotator.Instance.GravityAngle : 0f;
         if (Mathf.Approximately(Mathf.DeltaAngle(rb.rotation, targetAngle), 0f)) return;
 
         // Snap instantly; the camera rotates smoothly, so it still looks like a turn.
@@ -285,14 +304,14 @@ public class PlayerController2D : MonoBehaviour
         rb.rotation = targetAngle;
         transform.rotation = Quaternion.Euler(0f, 0f, targetAngle);
 
-        if (resolveOverlapAfterRotation) ResolveWallOverlap();
+        if (resolveOverlapAfterRotation) ResolveWallOverlap(rb, bodyCollider, wallFilter, overlapHits);
     }
 
     /// <summary>
     /// After the snap rotation the collider can stick a little into a wall (it is not square),
     /// which makes the physics shove the player out sideways. Push it out cleanly instead.
     /// </summary>
-    private void ResolveWallOverlap()
+    internal static void ResolveWallOverlap(Rigidbody2D rb, Collider2D bodyCollider, ContactFilter2D wallFilter, Collider2D[] overlapHits)
     {
         if (bodyCollider == null) return;
         Physics2D.SyncTransforms();   // the collider must use the new rotation for the queries below
@@ -342,7 +361,7 @@ public class PlayerController2D : MonoBehaviour
 
         Vector2 direction = ((Vector2)transform.position - info.sourcePosition).normalized;
         rb.linearVelocity = Vector2.zero;   // cancel current motion so the push is consistent
-        rb.AddForce(direction * info.knockbackForce, ForceMode2D.Impulse);
+        rb.AddForce(direction * (info.knockbackForce * localGravity.KnockbackFactor), ForceMode2D.Impulse);
         knockbackLockedUntil = Time.time + knockbackLockDuration;
     }
 

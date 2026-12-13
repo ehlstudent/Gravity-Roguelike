@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using GravityRoguelike.Combat;
 using UnityEngine;
+using GravityRoguelike.World;
 
 [DefaultExecutionOrder(-100)]
 [RequireComponent(typeof(ShadowSlimeEnemy), typeof(Animator))]
@@ -23,6 +24,7 @@ public class ShadowSlimeCombat : MonoBehaviour
     private enum State { Chase, Attack, Cooldown, Hurt, Dead }
     private State state;
     private ShadowSlimeEnemy walker;
+    private GravityBody localGravity;
     private Rigidbody2D body;
     private Health health;
     private Animator animator;
@@ -38,6 +40,7 @@ public class ShadowSlimeCombat : MonoBehaviour
     {
         walker = GetComponent<ShadowSlimeEnemy>();
         body = GetComponent<Rigidbody2D>();
+        localGravity = GravityBody.Attach(body);
         health = GetComponent<Health>();
         animator = GetComponent<Animator>();
         sprite = GetComponent<SpriteRenderer>();
@@ -47,7 +50,7 @@ public class ShadowSlimeCombat : MonoBehaviour
 
     private void OnEnable()
     {
-        GravityRotator.GravityChanged += AlignWithGravity;
+        localGravity.DirectionChanged += AlignWithGravity;
         AlignWithGravity(Vector2Int.RoundToInt(Physics2D.gravity.normalized));
     }
 
@@ -63,7 +66,7 @@ public class ShadowSlimeCombat : MonoBehaviour
     private void FixedUpdate()
     {
         if (state == State.Dead || target == null) return;
-        Vector2 up = Physics2D.gravity.sqrMagnitude > 0 ? -Physics2D.gravity.normalized : Vector2.up;
+        Vector2 up = -localGravity.Down;
         Vector2 tangent = new Vector2(up.y, -up.x);
         if (state == State.Chase && Vector2.Distance(Origin, target.position) <= attackTriggerRange
             && !Physics2D.Linecast(Origin, target.position, blockingLayers))
@@ -145,7 +148,7 @@ public class ShadowSlimeCombat : MonoBehaviour
     {
         if (health.IsDead || state == State.Dead) return;
         if (info.knockbackForce <= 0)
-            body.AddForce(((Vector2)transform.position - info.sourcePosition).normalized * receivedKnockback, ForceMode2D.Impulse);
+            body.AddForce(((Vector2)transform.position - info.sourcePosition).normalized * (receivedKnockback * localGravity.KnockbackFactor), ForceMode2D.Impulse);
         if (Time.time < nextHurtAt || spikesActive) return;
         nextHurtAt = Time.time + hurtLockDuration;
         RetractSpikes();
@@ -182,7 +185,7 @@ public class ShadowSlimeCombat : MonoBehaviour
     public void FinishDeath() { if (state == State.Dead) Destroy(gameObject); }
     private void OnDisable()
     {
-        GravityRotator.GravityChanged -= AlignWithGravity;
+        localGravity.DirectionChanged -= AlignWithGravity;
         spikesActive = false;
     }
 
