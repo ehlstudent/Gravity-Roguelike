@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using GravityRoguelike.Run;
+using GravityRoguelike.Economy;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.EventSystems;
@@ -19,7 +20,7 @@ namespace GravityRoguelike.UI
         public Screen CurrentScreen { get; private set; }
         public bool IsOpen => CurrentScreen != Screen.Hidden;
         private static FrontEndMenu active;
-        public static bool BlocksGameplay => active != null && active.IsOpen;
+        public static bool BlocksGameplay => MerchantShopUI.BlocksInput || (active != null && active.IsOpen);
         private RunFlowController flow;
         private GameObject root;
         private RectTransform page;
@@ -138,7 +139,7 @@ namespace GravityRoguelike.UI
 
         public bool TryPause()
         {
-            // Do not steal ownership from level-up selection or hit-stop.
+            // Do not steal ownership from another overlay or hit-stop.
             if (IsOpen || flow.CurrentState != RunFlowController.RunState.Playing || flow.Player == null || Time.timeScale <= 0) return false;
             previousScale = Time.timeScale;
             HoldPause();
@@ -205,6 +206,7 @@ namespace GravityRoguelike.UI
 
         private void Update()
         {
+            if (MerchantShopUI.BlocksInput) return;
             if (root == null) return;
             if (CurrentScreen == Screen.Death)
             {

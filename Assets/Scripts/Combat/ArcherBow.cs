@@ -1,4 +1,5 @@
 using System;
+using GravityRoguelike.Economy;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -86,6 +87,7 @@ namespace GravityRoguelike.Combat
 
         public bool TryShoot()
         {
+            if (MerchantShopUI.BlocksInput || RunEconomy.Current?.InMerchant == true) return false;
             if (!isActiveAndEnabled || IsShooting || Time.time < nextShotAt) return false;
             if (viewCamera == null) viewCamera = Camera.main;
             if (weapon == null || firePoint == null || arrowPrefab == null || viewCamera == null ||
@@ -99,7 +101,7 @@ namespace GravityRoguelike.Combat
             released = false;
             releaseRequested = false;
             // Shorten both the draw and the delay, otherwise the delay would still limit the fire rate.
-            float interval = globalUpgrades != null ? globalUpgrades.AttackIntervalMultiplier : 1f;
+            float interval = GlobalUpgrades.IntervalFor(globalUpgrades);
             currentShotDuration = shootDuration * interval;
             shotStartedAt = Time.time;
             nextShotAt = shotStartedAt + attackDelay * interval;
@@ -112,11 +114,13 @@ namespace GravityRoguelike.Combat
         // The bow clip's release frame queues one arrow, after this frame's mouse aim update.
         public void ReleaseArrow()
         {
+            if (RunEconomy.Current?.InMerchant == true) return;
             if (IsShooting && !released) releaseRequested = true;
         }
 
         private void LateUpdate()
         {
+            if (MerchantShopUI.BlocksInput || RunEconomy.Current?.InMerchant == true) return;
             if (releaseRequested)
             {
                 releaseRequested = false;

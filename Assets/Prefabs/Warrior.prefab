@@ -603,10 +603,7 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 828011848938452685, guid: 22346b2b19e4e7f4a9c1ef82746a7bf4, type: 3}
       insertIndex: 4
       addedObject: {fileID: 2991507997566945252}
-    m_AddedComponents:
-    - targetCorrespondingSourceObject: {fileID: 4696939339559477083, guid: 22346b2b19e4e7f4a9c1ef82746a7bf4, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 7795386607080294917}
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 22346b2b19e4e7f4a9c1ef82746a7bf4, type: 3}
 --- !u!4 &3146439204226203850 stripped
 Transform:
@@ -629,28 +626,6 @@ GameObject:
   m_CorrespondingSourceObject: {fileID: 4696939339559477083, guid: 22346b2b19e4e7f4a9c1ef82746a7bf4, type: 3}
   m_PrefabInstance: {fileID: 2366595057987778055}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &7795386607080294917
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7059732007098411356}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: cb354d6e00603064780bfc25e340a8a6, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::GravityRoguelike.Combat.UpgradeManager
-  availableUpgrades:
-  - {fileID: 11400000, guid: d5f141347e30cd24dbb9439a5d13e892, type: 2}
-  - {fileID: 11400000, guid: e971d4bb524141c47b2e93ec0adb3d3b, type: 2}
-  - {fileID: 11400000, guid: 53892d7e977e46246a6a9f41dbd9edec, type: 2}
-  - {fileID: 11400000, guid: 5d2641a605b0f2e40a95c6995c457d10, type: 2}
-  - {fileID: 11400000, guid: ef03ff70a40fdf543af7bb4b019d8a94, type: 2}
-  - {fileID: 11400000, guid: 1d52375075bef4f42a4c4662f06a9737, type: 2}
-  activeWeapon: {fileID: 3541831530051206889}
-  enableDebugLevelUps: 0
-  debugLevelUpKey: 30
 --- !u!114 &7184843714124538377 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: -4367817774863936498, guid: 22346b2b19e4e7f4a9c1ef82746a7bf4, type: 3}

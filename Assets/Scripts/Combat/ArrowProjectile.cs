@@ -1,3 +1,4 @@
+using GravityRoguelike.Economy;
 using UnityEngine;
 
 namespace GravityRoguelike.Combat
@@ -72,6 +73,7 @@ namespace GravityRoguelike.Combat
                 throw new System.ArgumentException("Arrow requires an owner, a camera and a non-zero flight direction.");
 
             owner = shooter;
+            piercesLeft += Mathf.RoundToInt(RunEconomy.Bonus(ShopEffect.Pierce));
             viewCamera = camera;
             direction.Normalize();
             body.rotation = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
@@ -122,7 +124,7 @@ namespace GravityRoguelike.Combat
             // The shooter is only hittable after a bounce (otherwise every blob would hit the mage on spawn).
             bool isOwner = other != null && other.transform.IsChildOf(owner);
             if (isOwner && !(hurtOwnerAfterBounce && hasBounced)) return false;
-            if (other == null || other == hitbox ||
+            if (other == null || other == hitbox || (other.gameObject.layer == 2 && other.GetComponent<GoldPickup>() != null) ||
                 (collisionLayers.value & (1 << other.gameObject.layer)) == 0) return false;
 
             // Ignore non-damageable trigger volumes such as pickups and portals.
@@ -164,8 +166,8 @@ namespace GravityRoguelike.Combat
                 health.TakeDamage(new DamageInfo
                 {
                     // base + Strength, then Maniac on top
-                    amount = GlobalUpgrades.ScaleDamageFor(owner, damage + Progression.PlayerUpgrades.BonusDamage),
-                    sourcePosition = owner.position
+                    amount = GlobalUpgrades.ScaleDamageFor(owner, damage),
+                    attacker = owner, sourcePosition = owner.position
                 });
             }
 
@@ -213,7 +215,7 @@ namespace GravityRoguelike.Combat
                 if (!IsTargetVisible(viewCamera, health)) continue;
 
                 // Also applies to the player, so Maniac doubles self-damage too.
-                health.TakeDamage(new DamageInfo { amount = GlobalUpgrades.ScaleDamageFor(owner, damage + Progression.PlayerUpgrades.BonusDamage), sourcePosition = center });
+                health.TakeDamage(new DamageInfo { amount = GlobalUpgrades.ScaleDamageFor(owner, damage), attacker = owner, sourcePosition = center });
             }
 
             SpawnExplosionPlaceholder(center, explosionRadius);

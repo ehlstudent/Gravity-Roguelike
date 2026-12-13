@@ -5,7 +5,7 @@ using GravityRoguelike.World;
 using GravityRoguelike.World.Visuals;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using GravityRoguelike.Progression;
+using GravityRoguelike.Economy;
 using GravityRoguelike.Combat;
 
 namespace GravityRoguelike.Run
@@ -145,8 +145,6 @@ namespace GravityRoguelike.Run
             generator.SuspendPlay();
             cameraFollow.SetTarget(null);
             if (Player != null) { Player.gameObject.SetActive(false); Destroy(Player.gameObject); Player = null; }
-            // XP and level are static, so they must be reset by hand.
-            PlayerExperience.Reset();
             // This demo owns the auto-created rotator. Recreate after the next spawn so its cached player is current.
             if (GravityRotator.Instance != null) Destroy(GravityRotator.Instance.gameObject);
             if (backdrop != null) backdrop.enabled = false;
@@ -155,7 +153,7 @@ namespace GravityRoguelike.Run
 
         private void Update()
         {
-            if (CurrentState == RunState.Dead) return;
+            if (MerchantShopUI.BlocksInput || CurrentState == RunState.Dead) return;
             if (!enableDemoKeys || busy || (frontEnd != null && frontEnd.IsOpen) || Keyboard.current == null) return;
             if (Keyboard.current[reselectKey].wasPressedThisFrame) ReturnToSelection();
             else if (Keyboard.current[regenerateKey].wasPressedThisFrame) RegenerateRun();
@@ -164,6 +162,7 @@ namespace GravityRoguelike.Run
         private void OnPlayerDied()
         {
             if (CurrentState != RunState.Playing) return;
+            RunEconomy.End();
             SetState(RunState.Dead);
             if (frontEnd == null)
             {

@@ -246,17 +246,6 @@ Tilemap:
     e31: 0
     e32: 0
     e33: 1
---- !u!114 &38192140 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 7556019225926866214, guid: fdfd83d832f36024ba02a01e0e69a977, type: 3}
-  m_PrefabInstance: {fileID: 9079535225127542276}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 3aa5d0ea6673bd04ea4710d37aecd902, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::GravityRoguelike.Combat.UpgradeSelectionUI
 --- !u!1001 &65721847
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -635,10 +624,6 @@ PrefabInstance:
       propertyPath: showAttackGizmos
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 6825734088987073877, guid: 22346b2b19e4e7f4a9c1ef82746a7bf4, type: 3}
-      propertyPath: upgradeSelectionUI
-      value: 
-      objectReference: {fileID: 38192140}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects:
@@ -648,10 +633,7 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 1602710818509431086, guid: 22346b2b19e4e7f4a9c1ef82746a7bf4, type: 3}
       insertIndex: 0
       addedObject: {fileID: 1502924167}
-    m_AddedComponents:
-    - targetCorrespondingSourceObject: {fileID: 4696939339559477083, guid: 22346b2b19e4e7f4a9c1ef82746a7bf4, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 909736423}
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 22346b2b19e4e7f4a9c1ef82746a7bf4, type: 3}
 --- !u!4 &387006460 stripped
 Transform:
@@ -3895,25 +3877,6 @@ GameObject:
   m_CorrespondingSourceObject: {fileID: 4696939339559477083, guid: 22346b2b19e4e7f4a9c1ef82746a7bf4, type: 3}
   m_PrefabInstance: {fileID: 387006459}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &909736423
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 909736410}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: cb354d6e00603064780bfc25e340a8a6, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::GravityRoguelike.Combat.UpgradeManager
-  availableUpgrades:
-  - {fileID: 11400000, guid: 53892d7e977e46246a6a9f41dbd9edec, type: 2}
-  - {fileID: 11400000, guid: e971d4bb524141c47b2e93ec0adb3d3b, type: 2}
-  - {fileID: 11400000, guid: d5f141347e30cd24dbb9439a5d13e892, type: 2}
-  activeWeapon: {fileID: 0}
-  enableDebugLevelUps: 1
-  debugLevelUpKey: 30
 --- !u!1 &1218844194
 GameObject:
   m_ObjectHideFlags: 0
@@ -6107,107 +6070,6 @@ Animator:
   m_AllowConstantClipSamplingOptimization: 1
   m_KeepAnimatorStateOnDisable: 0
   m_WriteDefaultValuesOnDisable: 0
---- !u!1001 &9079535225127542276
-PrefabInstance:
-  m_ObjectHideFlags: 0
-  serializedVersion: 2
-  m_Modification:
-    serializedVersion: 3
-    m_TransformParent: {fileID: 0}
-    m_Modifications:
-    - target: {fileID: 599608868793422958, guid: fdfd83d832f36024ba02a01e0e69a977, type: 3}
-      propertyPath: m_Name
-      value: SkillUI
-      objectReference: {fileID: 0}
-    - target: {fileID: 2669345259155320389, guid: fdfd83d832f36024ba02a01e0e69a977, type: 3}
-      propertyPath: m_Pivot.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2669345259155320389, guid: fdfd83d832f36024ba02a01e0e69a977, type: 3}
-      propertyPath: m_Pivot.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2669345259155320389, guid: fdfd83d832f36024ba02a01e0e69a977, type: 3}
-      propertyPath: m_AnchorMax.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2669345259155320389, guid: fdfd83d832f36024ba02a01e0e69a977, type: 3}
-      propertyPath: m_AnchorMax.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2669345259155320389, guid: fdfd83d832f36024ba02a01e0e69a977, type: 3}
-      propertyPath: m_AnchorMin.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2669345259155320389, guid: fdfd83d832f36024ba02a01e0e69a977, type: 3}
-      propertyPath: m_AnchorMin.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2669345259155320389, guid: fdfd83d832f36024ba02a01e0e69a977, type: 3}
-      propertyPath: m_SizeDelta.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2669345259155320389, guid: fdfd83d832f36024ba02a01e0e69a977, type: 3}
-      propertyPath: m_SizeDelta.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2669345259155320389, guid: fdfd83d832f36024ba02a01e0e69a977, type: 3}
-      propertyPath: m_LocalPosition.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2669345259155320389, guid: fdfd83d832f36024ba02a01e0e69a977, type: 3}
-      propertyPath: m_LocalPosition.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2669345259155320389, guid: fdfd83d832f36024ba02a01e0e69a977, type: 3}
-      propertyPath: m_LocalPosition.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2669345259155320389, guid: fdfd83d832f36024ba02a01e0e69a977, type: 3}
-      propertyPath: m_LocalRotation.w
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 2669345259155320389, guid: fdfd83d832f36024ba02a01e0e69a977, type: 3}
-      propertyPath: m_LocalRotation.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2669345259155320389, guid: fdfd83d832f36024ba02a01e0e69a977, type: 3}
-      propertyPath: m_LocalRotation.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2669345259155320389, guid: fdfd83d832f36024ba02a01e0e69a977, type: 3}
-      propertyPath: m_LocalRotation.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2669345259155320389, guid: fdfd83d832f36024ba02a01e0e69a977, type: 3}
-      propertyPath: m_AnchoredPosition.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2669345259155320389, guid: fdfd83d832f36024ba02a01e0e69a977, type: 3}
-      propertyPath: m_AnchoredPosition.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2669345259155320389, guid: fdfd83d832f36024ba02a01e0e69a977, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2669345259155320389, guid: fdfd83d832f36024ba02a01e0e69a977, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2669345259155320389, guid: fdfd83d832f36024ba02a01e0e69a977, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 7556019225926866214, guid: fdfd83d832f36024ba02a01e0e69a977, type: 3}
-      propertyPath: upgradeManager
-      value: 
-      objectReference: {fileID: 909736423}
-    m_RemovedComponents: []
-    m_RemovedGameObjects: []
-    m_AddedGameObjects: []
-    m_AddedComponents: []
-  m_SourcePrefab: {fileID: 100100000, guid: fdfd83d832f36024ba02a01e0e69a977, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -6223,5 +6085,4 @@ SceneRoots:
   - {fileID: 1466034948}
   - {fileID: 1445525247}
   - {fileID: 704599038}
-  - {fileID: 9079535225127542276}
   - {fileID: 1344031348}

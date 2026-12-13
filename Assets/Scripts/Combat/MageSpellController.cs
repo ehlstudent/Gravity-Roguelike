@@ -1,3 +1,4 @@
+using GravityRoguelike.Economy;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -91,6 +92,7 @@ namespace GravityRoguelike.Combat
 
         private void Update()
         {
+            if (MerchantShopUI.BlocksInput || RunEconomy.Current?.InMerchant == true) return;
             if (aimCamera == null) aimCamera = Camera.main;
             beganBThisFrame = false;
             bool grounded = player.IsGrounded;
@@ -177,6 +179,7 @@ namespace GravityRoguelike.Combat
 
         private void Fire(ArrowProjectile prefab, Vector3 target)
         {
+            if (MerchantShopUI.BlocksInput || RunEconomy.Current?.InMerchant == true) return;
             if (prefab == null || aimCamera == null) return;
 
             Vector2 baseDirection = AimDirection(target);
@@ -230,7 +233,7 @@ namespace GravityRoguelike.Combat
         /// <summary>Current attack time multiplier; 1 if there are no global upgrades.</summary>
         private float IntervalMultiplier()
         {
-            return globalUpgrades != null ? globalUpgrades.AttackIntervalMultiplier : 1f;
+            return GlobalUpgrades.IntervalFor(globalUpgrades);
         }
 
 #if UNITY_EDITOR

@@ -13,7 +13,6 @@ GameObject:
   - component: {fileID: 8806355018656169713}
   - component: {fileID: 2584334940802321772}
   - component: {fileID: 7381727574983253271}
-  - component: {fileID: 982041399313928519}
   m_Layer: 0
   m_Name: Archer
   m_TagString: Player
@@ -155,28 +154,6 @@ MonoBehaviour:
   maxHealth: 10
   invincibilityDuration: 1
   deactivateOnDeath: 1
---- !u!114 &982041399313928519
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2397049478414961102}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: cb354d6e00603064780bfc25e340a8a6, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::GravityRoguelike.Combat.UpgradeManager
-  availableUpgrades:
-  - {fileID: 11400000, guid: cfdd9e608bdb01241933578cb290aaf3, type: 2}
-  - {fileID: 11400000, guid: 08398261394ca3e47a9a5006b303f67a, type: 2}
-  - {fileID: 11400000, guid: 5d60620494a631c4aa60f26d2c4aaa88, type: 2}
-  - {fileID: 11400000, guid: 5d2641a605b0f2e40a95c6995c457d10, type: 2}
-  - {fileID: 11400000, guid: ef03ff70a40fdf543af7bb4b019d8a94, type: 2}
-  - {fileID: 11400000, guid: 1d52375075bef4f42a4c4662f06a9737, type: 2}
-  activeWeapon: {fileID: 9027463364578132615}
-  enableDebugLevelUps: 0
-  debugLevelUpKey: 30
 --- !u!1 &2701711708478089767
 GameObject:
   m_ObjectHideFlags: 0
