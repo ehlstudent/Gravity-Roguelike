@@ -7,7 +7,8 @@ namespace GravityRoguelike.Items
     {
         private static readonly ItemType[] Items =
         {
-            ItemType.Heart, ItemType.DamageShard, ItemType.SpeedBoots, ItemType.MaxHealthCrystal
+            ItemType.Heart, ItemType.DamageShard, ItemType.SpeedBoots, ItemType.MaxHealthCrystal,
+            ItemType.RapidFireChip, ItemType.DoubleJumpModule, ItemType.GlideCapsule
         };
 
         public static ItemRarity GetRarity(ItemType type)
@@ -18,6 +19,9 @@ namespace GravityRoguelike.Items
                 case ItemType.DamageShard: return ItemRarity.Uncommon;
                 case ItemType.SpeedBoots: return ItemRarity.Uncommon;
                 case ItemType.MaxHealthCrystal: return ItemRarity.Rare;
+                case ItemType.RapidFireChip: return ItemRarity.Uncommon;
+                case ItemType.DoubleJumpModule: return ItemRarity.Rare;
+                case ItemType.GlideCapsule: return ItemRarity.Rare;
                 default: throw new ArgumentOutOfRangeException(nameof(type), type, "Unknown item type.");
             }
         }

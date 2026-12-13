@@ -15,6 +15,12 @@ namespace GravityRoguelike.Progression
         /// <summary>Extra damage on every player attack (sword, arrows, mage orbs and sweeps).</summary>
         public static int BonusDamage { get; private set; }
 
+        /// <summary>Item bonus (Schadens-Splitter). Works for every class because all weapons read BonusDamage.</summary>
+        public static void AddBonusDamage(int amount)
+        {
+            if (amount > 0) BonusDamage += amount;
+        }
+
         /// <summary>The choices offered on every level-up, in card order.</summary>
         public static readonly UpgradeType[] Offered = { UpgradeType.Strength, UpgradeType.MaxHealth, UpgradeType.Speed };
 

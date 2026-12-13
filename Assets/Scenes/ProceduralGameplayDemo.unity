@@ -381,6 +381,9 @@ MonoBehaviour:
   maxHealthCrystalSprite: {fileID: -6375932032478222398, guid: 5578fb7ad557fa84aab1d571f2c78fc5, type: 3}
   damageShardSprite: {fileID: -4930466443283878255, guid: d1b319cefc42a9f4b843e6570c074170, type: 3}
   speedBootsSprite: {fileID: 6158556718056138069, guid: dfce8e142332e3144a8459d4067332e0, type: 3}
+  doubleJumpModuleSprite: {fileID: -3224682052510888474, guid: f1b4781ed0a540ce8c55f9ab918432b6, type: 3}
+  glideCapsuleSprite: {fileID: -3224682052510888474, guid: cb7c1e5379e544489c3f855cc9e9cc3a, type: 3}
+  rapidFireChipSprite: {fileID: -3224682052510888474, guid: 6bfb320040eb4093a61f746f8bb17f81, type: 3}
   itemsPerRoom: 3
   keepClearAroundEndpoints: 2
   minItemSpacing: 4
