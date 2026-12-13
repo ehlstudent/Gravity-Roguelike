@@ -24,7 +24,15 @@ public class PlayerController2D : MonoBehaviour
     private float dashRemaining;
     private float nextDashTime;
     private float dashSign;
-    private bool airJumpAvailable = true;
+    [Header("Air jumps and glide (items)")]
+    [Tooltip("Jumps in the air without items. Double jump modules add more.")]
+    [SerializeField, Min(0)] private int baseAirJumps = 1;
+    [Tooltip("Maximum fall speed while gliding (Schwerelos-Kapsel, hold Jump).")]
+    [SerializeField, Min(0.1f)] private float glideFallSpeed = 2.5f;
+    private int airJumpsLeft;
+    private int extraAirJumps;
+    private bool canGlide;
+    private bool jumpHeld;
     private bool awaitingGroundSeparation;
     public bool IsDashing => dashRemaining > 0f;
     public float DashCooldownRemaining => Mathf.Max(0f, nextDashTime - Time.time);
@@ -92,11 +100,43 @@ public class PlayerController2D : MonoBehaviour
         if (baseMoveSpeed > 0f) moveSpeed = baseMoveSpeed; // 0 means Awake has not run yet.
     }
 
+    /// <summary>Extra air jumps from double jump modules.</summary>
+    public int ExtraAirJumps => extraAirJumps;
+
+    /// <summary>True after picking up a glide capsule: holding Jump while falling slows the fall.</summary>
+    public bool CanGlide => canGlide;
+
+    /// <summary>Item bonus (Doppelsprung-Modul). Returns false at the cap.</summary>
+    public bool AddAirJump(int maxExtraAirJumps)
+    {
+        if (extraAirJumps >= maxExtraAirJumps) return false;
+        extraAirJumps++;
+        airJumpsLeft++;   // usable right away, even in the air
+        return true;
+    }
+
+    /// <summary>Item bonus (Schwerelos-Kapsel). Returns false if gliding is already unlocked.</summary>
+    public bool UnlockGlide()
+    {
+        if (canGlide) return false;
+        canGlide = true;
+        return true;
+    }
+
+    /// <summary>Removes air jump and glide bonuses, e.g. for a new run.</summary>
+    public void ResetItemAbilities()
+    {
+        extraAirJumps = 0;
+        canGlide = false;
+        airJumpsLeft = Mathf.Min(airJumpsLeft, baseAirJumps);
+    }
+
     private void Awake()
     {
         rb = GetComponent<Rigidbody2D>();
         bodyCollider = GetComponent<Collider2D>();
         baseMoveSpeed = moveSpeed;
+        airJumpsLeft = baseAirJumps;
 
         // Fast falls (gravity can point anywhere) must not tunnel into walls,
         // and interpolation removes the visible jitter along walls.
@@ -160,6 +200,7 @@ public class PlayerController2D : MonoBehaviour
         // Read input every frame
         horizontalInput = moveAction.ReadValue<float>();
 
+        jumpHeld = jumpAction.IsPressed();
         if (jumpAction.WasPressedThisFrame())
             jumpBufferTimer = jumpBufferTime;
         else
@@ -171,7 +212,7 @@ public class PlayerController2D : MonoBehaviour
         if (!isGrounded || Vector2.Dot(rb.linearVelocity, transform.up) <= 0f)
             awaitingGroundSeparation = false;
         bool landed = isGrounded && !awaitingGroundSeparation && Vector2.Dot(rb.linearVelocity, transform.up) <= 0.1f;
-        if (landed) airJumpAvailable = true;
+        if (landed) airJumpsLeft = baseAirJumps + extraAirJumps;
         coyoteTimer = landed ? coyoteTime : coyoteTimer - Time.deltaTime;
         bool knockbackLocked = Time.time < knockbackLockedUntil;
         if (!knockbackLocked && dashAction.WasPressedThisFrame()) TryStartDash();
@@ -228,8 +269,11 @@ public class PlayerController2D : MonoBehaviour
                 }
             dashRemaining = Mathf.Max(0f, dashRemaining - Time.fixedDeltaTime);
         }
+        // Glide (Schwerelos-Kapsel): holding Jump while falling caps the fall speed.
+        if (upSpeed < 0f && canGlide && jumpHeld && !isGrounded)
+            upSpeed = Mathf.Max(upSpeed, -glideFallSpeed);
         // Extra gravity affects only this player and follows all four gravity directions.
-        if (upSpeed < 0f)
+        else if (upSpeed < 0f)
             upSpeed = Mathf.Max(-maxFallSpeed, upSpeed - Physics2D.gravity.magnitude * rb.gravityScale *
                 (fallMultiplier - 1f) * Time.fixedDeltaTime);
 
@@ -253,8 +297,8 @@ public class PlayerController2D : MonoBehaviour
     private bool TryJump()
     {
         bool groundJump = coyoteTimer > 0f;
-        if (!groundJump && !airJumpAvailable) return false;
-        if (!groundJump) airJumpAvailable = false;
+        if (!groundJump && airJumpsLeft <= 0) return false;
+        if (!groundJump) airJumpsLeft--;
         coyoteTimer = 0f;
         awaitingGroundSeparation = true;
         Vector2 right = transform.right;

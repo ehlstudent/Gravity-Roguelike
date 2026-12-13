@@ -18,7 +18,11 @@ namespace GravityRoguelike.Combat
         /// Multiplier for the time of an attack cycle: 1 = base, 0.85 = 15% shorter.
         /// Weapons multiply their attack interval (and animation length) with it.
         /// </summary>
-        public float AttackIntervalMultiplier { get; private set; } = 1f;
+        public float AttackIntervalMultiplier =>
+            Mathf.Max(MinIntervalMultiplier, levelIntervalMultiplier * itemIntervalMultiplier);
+
+        private float levelIntervalMultiplier = 1f;   // from the attack speed upgrade (level-up)
+        private float itemIntervalMultiplier = 1f;    // from rapid fire chips (items)
 
         /// <summary>Multiplier for all damage the player's attacks deal (Maniac: 2). Applied last, after all other bonuses.</summary>
         public float DamageMultiplier { get; private set; } = 1f;
@@ -57,8 +61,22 @@ namespace GravityRoguelike.Combat
         public void ApplyAttackIntervalLevel(int level, float reductionPerLevel)
         {
             float reduction = Mathf.Max(0f, reductionPerLevel) * Mathf.Max(0, level);
-            AttackIntervalMultiplier = Mathf.Max(MinIntervalMultiplier, 1f - reduction);
+            levelIntervalMultiplier = Mathf.Max(MinIntervalMultiplier, 1f - reduction);
         }
+
+        /// <summary>
+        /// Item bonus (Schnellfeuer-Chip): multiplies the attack interval with factor, down to minMultiplier.
+        /// Returns false if the item cap is already reached, so the pickup stays on the floor.
+        /// </summary>
+        public bool ApplyItemAttackSpeed(float factor, float minMultiplier)
+        {
+            if (itemIntervalMultiplier <= minMultiplier + 0.001f) return false;
+            itemIntervalMultiplier = Mathf.Max(minMultiplier, itemIntervalMultiplier * Mathf.Clamp(factor, 0.1f, 1f));
+            return true;
+        }
+
+        /// <summary>Removes item bonuses only (level-up upgrades stay), e.g. when a new run starts.</summary>
+        public void ResetItemBonuses() => itemIntervalMultiplier = 1f;
 
         /// <summary>Maniac: level 1 multiplies damage and locks max health; level 0 removes both.</summary>
         public void ApplyManiacLevel(int level, float damageMultiplier, int fixedMaxHealth)
@@ -94,7 +112,8 @@ namespace GravityRoguelike.Combat
         /// <summary>Removes all global upgrade effects, e.g. at the start of a new run.</summary>
         public void ResetUpgrades()
         {
-            AttackIntervalMultiplier = 1f;
+            levelIntervalMultiplier = 1f;
+            itemIntervalMultiplier = 1f;
             DamageMultiplier = 1f;
             HealPerKill = 0;
             if (playerHealth != null) playerHealth.SetMaxHealthOverride(0);

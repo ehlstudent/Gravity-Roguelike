@@ -82,11 +82,15 @@ namespace GravityRoguelike.Tests
                 ItemType type = ItemLootTable.Roll(rng);
                 counts[type] = counts.TryGetValue(type, out int c) ? c + 1 : 1;
             }
-            // Weights 60 / 25 / 25 / 10 of 120.
-            Assert.That(counts[ItemType.Heart], Is.InRange(5600, 6400));
-            Assert.That(counts[ItemType.DamageShard], Is.InRange(2200, 2800));
-            Assert.That(counts[ItemType.SpeedBoots], Is.InRange(2200, 2800));
-            Assert.That(counts[ItemType.MaxHealthCrystal], Is.InRange(800, 1200));
+            // Weights: common 60, uncommon 3 x 25, rare 3 x 10 = 165.
+            // Expected of 12000: heart ~4364, each uncommon ~1818, each rare ~727.
+            Assert.That(counts[ItemType.Heart], Is.InRange(4064, 4664));
+            Assert.That(counts[ItemType.DamageShard], Is.InRange(1618, 2018));
+            Assert.That(counts[ItemType.SpeedBoots], Is.InRange(1618, 2018));
+            Assert.That(counts[ItemType.RapidFireChip], Is.InRange(1618, 2018));
+            Assert.That(counts[ItemType.MaxHealthCrystal], Is.InRange(577, 877));
+            Assert.That(counts[ItemType.DoubleJumpModule], Is.InRange(577, 877));
+            Assert.That(counts[ItemType.GlideCapsule], Is.InRange(577, 877));
         }
 
         /// <summary>12x10 room: solid border, a ledge, and a sealed 1-cell pocket at (9, 6).</summary>

@@ -6,7 +6,10 @@ namespace GravityRoguelike.Items
         Heart = 0,
         MaxHealthCrystal = 1,
         DamageShard = 2,
-        SpeedBoots = 3
+        SpeedBoots = 3,
+        DoubleJumpModule = 4,
+        GlideCapsule = 5,
+        RapidFireChip = 6
     }
 
     public enum ItemRarity

@@ -17,6 +17,9 @@ namespace GravityRoguelike.Items
         [SerializeField] private Sprite maxHealthCrystalSprite;
         [SerializeField] private Sprite damageShardSprite;
         [SerializeField] private Sprite speedBootsSprite;
+        [SerializeField] private Sprite doubleJumpModuleSprite;
+        [SerializeField] private Sprite glideCapsuleSprite;
+        [SerializeField] private Sprite rapidFireChipSprite;
 
         [Header("Placement")]
         [Min(0), SerializeField] private int itemsPerRoom = 3;
@@ -90,6 +93,9 @@ namespace GravityRoguelike.Items
                 case ItemType.MaxHealthCrystal: return maxHealthCrystalSprite;
                 case ItemType.DamageShard: return damageShardSprite;
                 case ItemType.SpeedBoots: return speedBootsSprite;
+                case ItemType.DoubleJumpModule: return doubleJumpModuleSprite;
+                case ItemType.GlideCapsule: return glideCapsuleSprite;
+                case ItemType.RapidFireChip: return rapidFireChipSprite;
                 default: return null;
             }
         }
@@ -101,6 +107,9 @@ namespace GravityRoguelike.Items
                 case ItemType.Heart: return new Color(0.88f, 0.2f, 0.35f);
                 case ItemType.MaxHealthCrystal: return new Color(0.7f, 0.42f, 0.94f);
                 case ItemType.DamageShard: return new Color(1f, 0.6f, 0.24f);
+                case ItemType.DoubleJumpModule: return new Color(0.37f, 0.89f, 0.6f);
+                case ItemType.GlideCapsule: return new Color(0.43f, 0.9f, 1f);
+                case ItemType.RapidFireChip: return new Color(1f, 0.84f, 0.37f);
                 default: return new Color(0.43f, 0.9f, 1f);
             }
         }
