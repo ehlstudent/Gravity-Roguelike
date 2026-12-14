@@ -56,9 +56,6 @@ namespace GravityRoguelike.UI
             }
             else
             {
-                // CharacterSelectUI creates its EventSystem as a child, then hides itself
-                // after confirmation. Keep that shared input system alive for the pause menu.
-                EventSystem.current.transform.SetParent(transform, false);
                 menuInput = EventSystem.current.GetComponent<InputSystemUIInputModule>();
             }
             // Fit artwork and content together inside a 16:9 panel; do not stretch the parchment.

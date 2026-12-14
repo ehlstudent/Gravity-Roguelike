@@ -75,8 +75,9 @@ namespace GravityRoguelike.UI
             rootGroup = gameObject.AddComponent<CanvasGroup>();
             if (EventSystem.current == null)
             {
-                var input = new GameObject("Selection EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
-                input.transform.SetParent(transform, false);
+                // The merchant still needs pointer events after the selection canvas is hidden.
+                var input = new GameObject("UI EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
+                UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(input, gameObject.scene);
                 input.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();
             }
             Image overlay = Picture("Dim overlay", transform, null, new Color(0.018f, 0.012f, 0.03f, overlayOpacity));

@@ -59,8 +59,6 @@ namespace GravityRoguelike.Run
             {
                 frontEnd = gameObject.AddComponent<FrontEndMenu>();
                 frontEnd.Initialize(this);
-                // Initialize first so the shared EventSystem is moved out of the selection UI
-                // before hiding it. Otherwise a second, competing input module is created.
                 selectionUI.gameObject.SetActive(false);
             }
             else RegenerateRun();

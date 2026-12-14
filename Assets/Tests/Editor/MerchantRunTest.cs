@@ -1,12 +1,16 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using GravityRoguelike.Combat;
 using GravityRoguelike.Economy;
+using GravityRoguelike.Run;
+using GravityRoguelike.UI;
 using GravityRoguelike.World;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.TestTools;
@@ -16,6 +20,83 @@ namespace GravityRoguelike.Tests
 {
     public class MerchantRunTest
     {
+        [UnityTest]
+        public IEnumerator ShopReceivesPointerClicksAfterSelectingEachClass()
+        {
+            if (!Application.isPlaying) EditorSceneManager.OpenScene("Assets/Scenes/CharacterSelectDemo.unity");
+            yield return new EnterPlayMode();
+            bool background = Application.runInBackground;
+            Application.runInBackground = true;
+            yield return null;
+            var flow = Object.FindAnyObjectByType<RunFlowController>();
+            var demo = Object.FindAnyObjectByType<ProceduralGameplayDemo>();
+            var selection = Object.FindAnyObjectByType<CharacterSelectUI>(FindObjectsInactive.Include);
+            try
+            {
+                var menu = Object.FindAnyObjectByType<FrontEndMenu>();
+                if (menu != null && menu.IsOpen) menu.Play();
+                for (int index = 0; index < 3; index++)
+                {
+                    if (index > 0) flow.ReturnToSelection();
+                    float deadline = Time.realtimeSinceStartup + 30;
+                    while (!selection.IsSelecting && Time.realtimeSinceStartup < deadline) yield return null;
+                    Assert.IsTrue(selection.IsSelecting, $"Picker did not open for class {index}. Flow: {flow.CurrentState}, generated map: {demo.HasGeneratedMap}.");
+                    selection.Confirm(index);
+                    while (flow.Player == null && Time.realtimeSinceStartup < deadline) yield return null;
+                    Assert.NotNull(flow.Player);
+                    Assert.IsFalse(selection.gameObject.activeInHierarchy);
+                    var events = EventSystem.current;
+                    Assert.NotNull(events, "Hiding the class picker disabled UI input.");
+                    Assert.IsInstanceOf<UnityEngine.InputSystem.UI.InputSystemUIInputModule>(events.currentInputModule);
+
+                    var run = RunEconomy.Current;
+                    while (!run.InMerchant)
+                    {
+                        var exit = Object.FindObjectsByType<Portal>().First(p => !p.Used &&
+                            Vector2.Distance(p.transform.position, demo.CurrentExitPosition) < .1f);
+                        int room = run.Room;
+                        exit.SetLocked(false);
+                        run.PlayerBody.position = exit.transform.position;
+                        run.PlayerBody.linearVelocity = Vector2.zero;
+                        while (run.Room == room && Time.realtimeSinceStartup < deadline) yield return null;
+                        Assert.Greater(run.Room, room);
+                    }
+                    run.PlayerBody.position = demo.CurrentStall.transform.position + Vector3.up;
+                    run.AddGold(100);
+                    var shop = Object.FindAnyObjectByType<MerchantShopUI>();
+                    shop.Open();
+                    Assert.IsTrue(shop.IsOpen);
+                    yield return null;
+                    Canvas.ForceUpdateCanvases();
+                    var item = run.Stock().First(i => run.Useful(i) && !run.Sold(i));
+                    var button = shop.GetComponentsInChildren<Button>().Single(b => b.name == item.title);
+                    var rect = (RectTransform)button.transform;
+                    Vector2 point = RectTransformUtility.WorldToScreenPoint(null, rect.TransformPoint(rect.rect.center));
+                    int expectedGold = run.Gold - run.Price(item);
+                    int expectedStacks = run.Owned(item) + 1;
+                    // Resolve the visible target even when the editor has no hardware mouse focus.
+                    var pointer = new PointerEventData(events) { position = point, button = PointerEventData.InputButton.Left };
+                    var hits = new List<RaycastResult>();
+                    events.RaycastAll(pointer, hits);
+                    Assert.IsNotEmpty(hits, $"No UI under {item.title} at {point}.");
+                    var target = ExecuteEvents.GetEventHandler<IPointerClickHandler>(hits[0].gameObject);
+                    Assert.AreEqual(button.gameObject, target, $"Top UI hit was {hits[0].gameObject.name}.");
+                    ExecuteEvents.Execute(target, pointer, ExecuteEvents.pointerDownHandler);
+                    ExecuteEvents.Execute(target, pointer, ExecuteEvents.pointerUpHandler);
+                    ExecuteEvents.Execute(target, pointer, ExecuteEvents.pointerClickHandler);
+                    Assert.AreEqual(expectedGold, run.Gold, run.Choice.DisplayName);
+                    Assert.AreEqual(expectedStacks, run.Owned(item));
+                    Assert.IsFalse(button.interactable);
+                    shop.CloseNow();
+                }
+            }
+            finally
+            {
+                Application.runInBackground = background;
+            }
+            yield return new ExitPlayMode();
+        }
+
         [Test]
         public void BuyAndReset()
         {
