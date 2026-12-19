@@ -41,7 +41,6 @@ public class BatEnemy : Enemy
     private float flightSpeed;
     private float nextAttackAt;
     private float nextHurtAt;
-    private bool awakeCompleted;
     private bool projectileFired;
 
     protected override void Awake()
@@ -179,7 +178,6 @@ public class BatEnemy : Enemy
     public void FinishAwake()
     {
         if (state != State.Awake) return;
-        awakeCompleted = true;
         SetState(State.Flying);
     }
 
@@ -206,11 +204,13 @@ public class BatEnemy : Enemy
     protected override void OnDamaged(DamageInfo info)
     {
         if (health.IsDead || state == State.Dead) return;
+        if (state == State.Sleep) SetState(State.Awake);
         rb.constraints = RigidbodyConstraints2D.FreezeRotation;
         // Replace the base impulse with this bat's small, tunable physical reaction.
         rb.linearVelocity = Vector2.zero;
         rb.AddForce(((Vector2)transform.position - info.sourcePosition).normalized * receivedKnockback, ForceMode2D.Impulse);
-        if (Time.time < nextHurtAt || state == State.Attack && projectileFired) return;
+        bool canPlayHurt = state == State.Flying || (state == State.Attack && !projectileFired);
+        if (!canPlayHurt || Time.time < nextHurtAt) return;
         nextHurtAt = Time.time + hurtLockDuration;
         nextAttackAt = Time.time + attackCooldown;
         SetState(State.Hurt);
@@ -219,7 +219,7 @@ public class BatEnemy : Enemy
     public void FinishHurt()
     {
         if (state != State.Hurt) return;
-        SetState(awakeCompleted ? State.Flying : State.Awake);
+        SetState(State.Flying);
     }
 
     protected override void OnDeath()
