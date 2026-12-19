@@ -1,4 +1,5 @@
 using System;
+using GravityRoguelike.Economy;
 using UnityEngine;
 
 namespace GravityRoguelike.Combat
@@ -6,6 +7,7 @@ namespace GravityRoguelike.Combat
     /// <summary>Everything a single hit carries. A struct: copied cheaply, no garbage.</summary>
     public struct DamageInfo
     {
+        public Transform attacker;
         public int amount;              // how much health to remove
         public Vector2 sourcePosition;  // where the hit came from (for knockback direction)
         public float knockbackForce;    // push strength, 0 = no knockback
@@ -76,7 +78,16 @@ namespace GravityRoguelike.Combat
             if (!isActiveAndEnabled || IsDead) return false;
             if (Time.time < invincibleUntil) return false;
 
-            invincibleUntil = Time.time + invincibilityDuration;
+            var run = RunEconomy.Current;
+            bool playerHit = run != null && run.PlayerHealth == this;
+            invincibleUntil = Time.time + invincibilityDuration + (playerHit ? run.Value(ShopEffect.Immunity) : 0f);
+            if (playerHit && run.UseShield()) return false;
+            if (!playerHit && run?.Player != null && info.attacker != null &&
+                info.attacker.IsChildOf(run.Player.transform) && GetComponent<Enemy>() != null)
+            {
+                info.amount += Mathf.RoundToInt(run.Value(ShopEffect.Damage));
+                run.Leech();
+            }
             CurrentHealth = Mathf.Max(0, CurrentHealth - info.amount);
             Damaged?.Invoke(info);
             AnyDamaged?.Invoke(this, info);

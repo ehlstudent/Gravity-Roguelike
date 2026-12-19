@@ -15,7 +15,7 @@ namespace GravityRoguelike.Combat
 
         private void LateUpdate()
         {
-            if (Mouse.current == null) return;
+            if (GravityRoguelike.Economy.MerchantShopUI.BlocksInput || Mouse.current == null) return;
             if (aimCamera == null) aimCamera = Camera.main;
             if (aimCamera == null) return;
 

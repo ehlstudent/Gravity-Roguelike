@@ -93,7 +93,7 @@ namespace GravityRoguelike.Combat
         {
             if (sword == null) return;
 
-            sword.SetWidthMultiplier(WidthMultiplier);
+            sword.SetWidthMultiplier(WidthMultiplier * (1f + GravityRoguelike.Economy.RunEconomy.Bonus(GravityRoguelike.Economy.ShopEffect.Reach)));
             sword.SetSpeedMultiplier(SpeedMultiplier);
         }
     }

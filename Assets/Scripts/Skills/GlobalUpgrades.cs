@@ -1,3 +1,4 @@
+using GravityRoguelike.Economy;
 using UnityEngine;
 
 namespace GravityRoguelike.Combat
@@ -18,7 +19,9 @@ namespace GravityRoguelike.Combat
         /// Multiplier for the time of an attack cycle: 1 = base, 0.85 = 15% shorter.
         /// Weapons multiply their attack interval (and animation length) with it.
         /// </summary>
-        public float AttackIntervalMultiplier { get; private set; } = 1f;
+        private float baseInterval = 1f;
+        public float AttackIntervalMultiplier => IntervalFor(this);
+        public static float IntervalFor(GlobalUpgrades source) => (source != null ? source.baseInterval : 1f) / (1 + RunEconomy.Bonus(ShopEffect.Haste));
 
         /// <summary>Multiplier for all damage the player's attacks deal (Maniac: 2). Applied last, after all other bonuses.</summary>
         public float DamageMultiplier { get; private set; } = 1f;
@@ -57,7 +60,7 @@ namespace GravityRoguelike.Combat
         public void ApplyAttackIntervalLevel(int level, float reductionPerLevel)
         {
             float reduction = Mathf.Max(0f, reductionPerLevel) * Mathf.Max(0, level);
-            AttackIntervalMultiplier = Mathf.Max(MinIntervalMultiplier, 1f - reduction);
+            baseInterval = Mathf.Max(MinIntervalMultiplier, 1f - reduction);
         }
 
         /// <summary>Maniac: level 1 multiplies damage and locks max health; level 0 removes both.</summary>
@@ -94,7 +97,7 @@ namespace GravityRoguelike.Combat
         /// <summary>Removes all global upgrade effects, e.g. at the start of a new run.</summary>
         public void ResetUpgrades()
         {
-            AttackIntervalMultiplier = 1f;
+            baseInterval = 1f;
             DamageMultiplier = 1f;
             HealPerKill = 0;
             if (playerHealth != null) playerHealth.SetMaxHealthOverride(0);

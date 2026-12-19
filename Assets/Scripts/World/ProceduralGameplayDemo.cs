@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using GravityRoguelike.Items;
 using GravityRoguelike.World.Visuals;
+using GravityRoguelike.Economy;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Tilemaps;
@@ -54,6 +55,37 @@ namespace GravityRoguelike.World
             spawnFootprint = footprint;
         }
 
+        [SerializeField] private ShopPoolDefinition merchantPool;
+        private bool[] merchantSlots;
+        private readonly MerchantStall[] stalls = new MerchantStall[RoomCount];
+        private MerchantShopUI shop;
+        private RunEconomy economy;
+        private GravityRoguelike.Combat.Health boundHealth;
+        public bool IsMerchant(int index) => merchantSlots != null && merchantSlots[index];
+        public MerchantStall CurrentStall => stalls[CurrentRoomIndex];
+        public bool TryGetLootBounds(Vector2 position,out Rect bounds)
+        {
+            if (routeRooms != null)
+                foreach (var room in routeRooms)
+                {
+                    if (!room.Bounds.Contains((Vector2Int)map.WorldToCell(position))) continue;
+                    // Dropped coins belong on the playable side of the solid perimeter.
+                    Vector2 min=map.CellToWorld((Vector3Int)(room.Bounds.min+Vector2Int.one));
+                    Vector2 max=map.CellToWorld((Vector3Int)(room.Bounds.max-Vector2Int.one));
+                    bounds=Rect.MinMaxRect(min.x,min.y,max.x,max.y);
+                    return true;
+                }
+            bounds=default;
+            return false;
+        }
+
+        private void ResetEconomy()
+        {
+            if (boundHealth != null) boundHealth.Died -= ResetEconomy;
+            boundHealth = null;
+            if (economy != null && RunEconomy.Current == economy) RunEconomy.End();
+            economy = null;
+        }
         private bool generating;
         private string status;
         private ShowcaseRouteClearance clearance;
@@ -112,8 +144,18 @@ namespace GravityRoguelike.World
 
         private void Update()
         {
+            if (playing && economy != null && economy.Room != CurrentRoomIndex)
+            {
+                economy.Enter(CurrentRoomIndex,IsMerchant(CurrentRoomIndex));
+                if (economy.InMerchant)
+                {
+                    var rotation = GravityRotator.Instance;
+                    if (rotation != null && rotation.GravityAngle != 0) rotation.Rotate(-rotation.GravityAngle);
+                    shop.Arrive();
+                }
+            }
             if (playing && boss != null && CurrentRoomIndex == BossRoomIndex) boss.ActivateEncounter();
-            if (!externalRunFlow && !generating && Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
+            if (!MerchantShopUI.BlocksInput && !externalRunFlow && !generating && Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
                 StartCoroutine(GenerateMap());
         }
 
@@ -122,6 +164,9 @@ namespace GravityRoguelike.World
         {
             if (generating) throw new InvalidOperationException("Map generation is already running.");
             if (roomVisuals != null) roomVisuals.BindTo(map);
+            ResetEconomy();
+            foreach (var stall in stalls) if (stall != null) Destroy(stall.gameObject);
+            Array.Clear(stalls,0,stalls.Length);
             generating = true;
             ClearRoomKills();
             ClearBoss();
@@ -201,9 +246,26 @@ namespace GravityRoguelike.World
         {
             var world = RoomPlacementGenerator.Generate(new RectInt(0, 0, 120, 80), candidate,
                 10, 18, 32, 14, 24, 3, 500).World;
+            BossRoomIndex = bossPrefab == null ? -1 : SelectBossRoom(candidate);
+            merchantSlots = merchantPool != null ? merchantPool.MerchantSlots(candidate,RoomCount,BossRoomIndex) : null;
+            // Reserve bounds using a separate stream. Only these rooms bypass noise, cleanup and route search.
+            var templates = new Dictionary<int,RoomData>();
+            var reserved = new HashSet<int>();
+            var candidates = new List<RoomData>(world.Rooms);
+            var shopRandom = new System.Random(unchecked(candidate ^ 0x53484F50));
+            for (int slot = 1; slot < RoomCount-1; slot++)
+            {
+                if (!IsMerchant(slot) || candidates.Count == 0) continue;
+                int pick = shopRandom.Next(candidates.Count);
+                var room = candidates[pick];
+                candidates.RemoveAt(pick);
+                templates[slot] = room;
+                reserved.Add(room.Id);
+            }
             var rooms = new List<RoomData>();
             foreach (var room in world.Rooms)
             {
+                if (reserved.Contains(room.Id)) { MerchantRoomTemplate.Build(room); continue; }
                 RoomNoiseGenerator.Generate(room, 0.45f);
                 RoomCellularAutomata.ApplyIterations(room, 5, 2);
                 if (RoomRegionCleanup.Clean(room).Succeeded) rooms.Add(room);
@@ -223,7 +285,6 @@ namespace GravityRoguelike.World
             var goalLegs = new Dictionary<int, GravityEndpointPlacementResult>();
             int evaluations = 0;
             reason = "Not enough valid rooms with routes, opponents and boss space within the generation budget.";
-            BossRoomIndex = bossPrefab == null ? -1 : SelectBossRoom(candidate);
             var selected = new RoomData[RoomCount];
             var legs = new GravityEndpointPlacementResult[RoomCount];
             var spawns = new Vector2[RoomCount];
@@ -231,6 +292,17 @@ namespace GravityRoguelike.World
             var playerBox = PlayerFootprint;
             for (int slot = 0; slot < RoomCount; slot++)
             {
+                if (templates.TryGetValue(slot,out var merchant))
+                {
+                    var shopBounds = MerchantRoomTemplate.Bounds(merchant);
+                    var start = shopBounds.min + new Vector2Int(2,1);
+                    var exit = new Vector2Int(shopBounds.xMax-3,start.y);
+                    selected[slot] = merchant;
+                    legs[slot] = new GravityEndpointPlacementResult { Start=start, Goal=exit, InitialGravity=GravityDirection.Down,
+                        Distance=exit.x-start.x, MinimumRotations=0, Path=new[] { new PlayerState(start,GravityDirection.Down),new PlayerState(exit,GravityDirection.Down) } };
+                    spawns[slot] = clearance.Center(merchant,start);
+                    continue;
+                }
                 foreach (var room in rooms)
                 {
                     if (used.Contains(room.Id)) continue;
@@ -267,7 +339,14 @@ namespace GravityRoguelike.World
             {
                 var room = selected[i];
                 var leg = legs[i];
-                roomTurns[i] = TurnKeys(leg);
+                roomTurns[i] = IsMerchant(i) ? "Walk across the shop" : TurnKeys(leg);
+                if (IsMerchant(i))
+                {
+                    Vector2 floor = map.CellToWorld((Vector3Int)room.LocalToWorld(new Vector2Int(room.Width/2,leg.Start.Value.y)));
+                    stalls[i] = MerchantStall.Create(transform,floor,merchantPool);
+                    exclusions.Add(new Bounds(floor + Vector2.up*2,new Vector3(12,5,1)));
+                    continue;
+                }
                 exclusions.Add(SpawnBounds(playerBox, spawns[i]));
                 if (itemSpawner != null)
                     itemSpawner.SpawnInRoom(room, leg.Start.Value, leg.Goal.Value,
@@ -278,6 +357,13 @@ namespace GravityRoguelike.World
             routeSpawns = spawns;
             routeLegs = legs;
             acceptedSeed = candidate;
+            if (merchantPool != null)
+            {
+                RunEconomy.Begin(merchantPool,candidate);
+                economy = RunEconomy.Current;
+                if (shop == null) shop = gameObject.AddComponent<MerchantShopUI>();
+                shop.Bind(this,economy);
+            }
             if (!externalRunFlow) BeginPlay(player);
             return true;
         }
@@ -306,6 +392,15 @@ namespace GravityRoguelike.World
             var gravity = GravityRotator.Instance;
             if (gravity == null) gravity = new GameObject("Gravity Rotator (auto)").AddComponent<GravityRotator>();
             gravity.enabled = true;
+            if (economy != null)
+            {
+                var choice = GravityRoguelike.Run.SelectedClass.Current;
+                economy.Bind(player,choice != null ? choice : merchantPool.ClassFor(player));
+                economy.Enter(0,false);
+                if (boundHealth != null) boundHealth.Died -= ResetEconomy;
+                boundHealth = economy.PlayerHealth;
+                boundHealth.Died += ResetEconomy;
+            }
             ClearRoomKills();
             bossDefeated = false;
             for (int i = 0; i < exits.Length; i++) exits[i].SetSameSceneArrival(routeSpawns[i + 1]);
@@ -325,7 +420,7 @@ namespace GravityRoguelike.World
             for (int i = 0; i < routeRooms.Length; i++)
             {
                 int roomIndex = i;
-                if (enemySpawner != null && enemyGrid != null && i != BossRoomIndex)
+                if (enemySpawner != null && enemyGrid != null && i != BossRoomIndex && !IsMerchant(i))
                     spawnedEnemies += enemySpawner.SpawnInRoom(enemyGrid, player.transform, routeRooms[i].Bounds,
                         routeSpawns[i], clearance.Center(routeRooms[i], routeLegs[i].Goal.Value),
                         unchecked(acceptedSeed * 31 + routeRooms[i].Seed), enemy =>
@@ -391,7 +486,7 @@ namespace GravityRoguelike.World
 
         private void UpdateRoomExit(int index)
         {
-            bool locked = index == BossRoomIndex ? !bossDefeated : roomKills[index] < requiredRoomKills;
+            bool locked = !IsMerchant(index) && (index == BossRoomIndex ? !bossDefeated : roomKills[index] < requiredRoomKills);
             if (index == RoomCount - 1) goal.SetLocked(locked);
             else exits[index].SetLocked(locked);
         }
@@ -404,7 +499,7 @@ namespace GravityRoguelike.World
             Array.Clear(roomKills, 0, roomKills.Length);
         }
 
-        private void OnDestroy() => ClearRoomKills();
+        private void OnDestroy() { ClearRoomKills(); ResetEconomy(); }
 
         private void ClearBoss()
         {
@@ -460,13 +555,13 @@ namespace GravityRoguelike.World
             {
                 int index = CurrentRoomIndex;
                 bool isBossRoom = index == BossRoomIndex;
-                string objective = isBossRoom && !bossDefeated ? "Defeat the Void Bat"
+                string objective = IsMerchant(index) ? "Trade or follow the exit portal" : isBossRoom && !bossDefeated ? "Defeat the Void Bat"
                     : !isBossRoom && roomKills[index] < requiredRoomKills ? $"Enemies defeated: {roomKills[index]}/{requiredRoomKills}"
                     : index == RoomCount - 1 ? "Reach the green goal" : "Reach the purple portal";
                 stage = goal.Complete ? "LEVEL COMPLETE" : $"Room {index + 1}/{RoomCount}{(isBossRoom ? " — BOSS ROOM" : "")}: {objective}";
                 if (!goal.Complete) stage += "\nRoute from entry: " + roomTurns[index];
             }
-            GUI.Box(new Rect(12, 70, 430, 86), $"{status}\n{stage}\nA/D: Move    Space: Jump    Q/E: Rotate gravity    R: New run");
+            GUI.Box(new Rect(12, 100, 430, 86), $"{status}\n{stage}\nA/D: Move    Space: Jump    Q/E: Rotate gravity    R: New run");
         }
 
         private static string TurnKeys(GravityEndpointPlacementResult leg)

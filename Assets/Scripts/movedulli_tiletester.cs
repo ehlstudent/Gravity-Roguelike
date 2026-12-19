@@ -1,3 +1,4 @@
+using GravityRoguelike.Economy;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using GravityRoguelike.Combat;   // for DamageInfo
@@ -80,6 +81,7 @@ public class PlayerController2D : MonoBehaviour
         return false;
     }
 
+    private float ShopJumpSpeed => jumpForce * Mathf.Sqrt(1 + RunEconomy.Bonus(ShopEffect.Jump));
     public float MoveSpeed => moveSpeed;
     public float BaseMoveSpeed => baseMoveSpeed;
 
@@ -185,7 +187,7 @@ public class PlayerController2D : MonoBehaviour
         // Jump
         if (!knockbackLocked && !IsDashing && jumpBufferTimer > 0f && TryJump())
         {
-            upSpeed = jumpForce;
+            upSpeed = ShopJumpSpeed;
             jumpBufferTimer = 0f;
         }
 
@@ -211,7 +213,7 @@ public class PlayerController2D : MonoBehaviour
         Vector2 up = transform.up;
         Vector2 right = transform.right;
         float upSpeed = Vector2.Dot(rb.linearVelocity, up);
-        float sideSpeed = horizontalInput * moveSpeed;
+        float sideSpeed = horizontalInput * moveSpeed * (1 + RunEconomy.Bonus(ShopEffect.Movement));
 
         if (IsDashing)
         {
@@ -258,7 +260,7 @@ public class PlayerController2D : MonoBehaviour
         coyoteTimer = 0f;
         awaitingGroundSeparation = true;
         Vector2 right = transform.right;
-        rb.linearVelocity = right * Vector2.Dot(rb.linearVelocity, right) + (Vector2)transform.up * jumpForce;
+        rb.linearVelocity = right * Vector2.Dot(rb.linearVelocity, right) + (Vector2)transform.up * ShopJumpSpeed;
         return true;
     }
 

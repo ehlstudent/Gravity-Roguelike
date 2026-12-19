@@ -948,18 +948,6 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
-    - target: {fileID: 494994452268791814, guid: 5f3b47d0465d70c48928703611ea52ac, type: 3}
-      propertyPath: enableDebugLevelUps
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 494994452268791814, guid: 5f3b47d0465d70c48928703611ea52ac, type: 3}
-      propertyPath: 'availableUpgrades.Array.data[0]'
-      value: 
-      objectReference: {fileID: 11400000, guid: 8f830122f1b36a64d9d1250bba859aec, type: 2}
-    - target: {fileID: 494994452268791814, guid: 5f3b47d0465d70c48928703611ea52ac, type: 3}
-      propertyPath: 'availableUpgrades.Array.data[2]'
-      value: 
-      objectReference: {fileID: 11400000, guid: 5e973e5b29ff6f247915220ef7434478, type: 2}
     - target: {fileID: 987614192987888363, guid: 5f3b47d0465d70c48928703611ea52ac, type: 3}
       propertyPath: upgrades
       value: 

@@ -1,3 +1,4 @@
+using GravityRoguelike.Economy;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
@@ -132,6 +133,7 @@ public class GravityRotator : MonoBehaviour
 
     private void Update()
     {
+        if (MerchantShopUI.BlocksInput || RunEconomy.Current?.InMerchant == true) return;
         if (cooldownTimer > 0f) cooldownTimer -= Time.deltaTime;
 
         bool leftPressed = rotateLeftAction.WasPressedThisFrame();
