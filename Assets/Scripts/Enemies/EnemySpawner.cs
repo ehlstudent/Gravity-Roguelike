@@ -82,7 +82,11 @@ public class EnemySpawner : MonoBehaviour
                 var candidates = cells.FindAll(cell => configuration.prefab.CanSpawnAt(grid, cell)
                     && BodyFits(configuration.prefab, cell));
                 if (candidates.Count == 0) break;
-                Vector2Int chosen = candidates[random.Next(candidates.Count)];
+                // Prefer a free cell between opponents. Keep the kill quota feasible in tight rooms.
+                var spaced = candidates.FindAll(cell => !plan.Exists(other =>
+                    (other.cell - cell).sqrMagnitude <= 2));
+                var pool = spaced.Count > 0 ? spaced : candidates;
+                Vector2Int chosen = pool[random.Next(pool.Count)];
                 cells.Remove(chosen);
                 plan.Add((configuration.prefab, chosen));
             }

@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using GravityRoguelike.VFX;
 
 [RequireComponent(typeof(Collider2D))]
 public class Portal : MonoBehaviour
@@ -22,12 +23,28 @@ public class Portal : MonoBehaviour
 
     private bool isLoading;
     private Vector2? sameSceneArrival;
+    private SpriteRenderer halo;
     public bool Locked { get; private set; }
     public void SetLocked(bool locked)
     {
         Locked = locked;
         var visual = GetComponent<SpriteRenderer>();
-        if (visual != null) visual.color = locked ? new Color(1f, .12f, .12f) : new Color(.7f, .25f, 1f);
+        if (visual == null) return;
+        visual.color = locked ? new Color(1f, .12f, .12f) : new Color(.7f, .25f, 1f);
+        if (visual.sprite == null || !Application.isPlaying) return;
+        if (halo == null)
+        {
+            halo = new GameObject("Portal glow").AddComponent<SpriteRenderer>();
+            halo.transform.SetParent(transform, false);
+            halo.transform.localPosition = visual.sprite.bounds.center;
+            Vector2 size = visual.sprite.bounds.size * 2.2f;
+            halo.transform.localScale = new Vector3(size.x, size.y, 1f);
+            halo.sprite = VfxAssets.SoftCircle;
+            halo.sharedMaterial = VfxAssets.GlowMaterial;
+            halo.sortingLayerID = visual.sortingLayerID;
+            halo.sortingOrder = visual.sortingOrder - 1;
+        }
+        halo.color = visual.color * new Color(1f, 1f, 1f, locked ? .24f : .52f);
     }
 
     // The demo supplies a physics-validated arrival after generating its static cave.
@@ -57,6 +74,7 @@ public class Portal : MonoBehaviour
             var body = player.GetComponent<Rigidbody2D>();
             var gravity = GravityRotator.Instance;
             gravity.Rotate(-gravity.GravityAngle);
+            player.ResetPortalMotion();
             body.rotation = 0f;
             body.position = sameSceneArrival.Value;
             body.linearVelocity = Vector2.zero;
