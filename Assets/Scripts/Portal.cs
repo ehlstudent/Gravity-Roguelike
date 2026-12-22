@@ -1,4 +1,5 @@
 using UnityEngine;
+using GravityRoguelike.World;
 using UnityEngine.SceneManagement;
 
 [RequireComponent(typeof(Collider2D))]
@@ -38,6 +39,49 @@ public class Portal : MonoBehaviour
         isLoading = false;
     }
 
+    public EncounterType Destination { get; private set; }
+    public Color Tint => Destination switch
+    {
+        EncounterType.Hard => new Color(1f, .22f, .35f),
+        EncounterType.Merchant => new Color(1f, .85f, .15f),
+        EncounterType.Boss => new Color(1f, .46f, .08f),
+        _ => new Color(.74f, .39f, 1f)
+    };
+    public string Caption => Destination switch
+    {
+        EncounterType.Hard => "Schwer",
+        EncounterType.Merchant => "Händler",
+        EncounterType.Boss => "Boss",
+        _ => "Normal"
+    };
+
+    private bool choice;
+    public void PrepareChoice(EncounterType type, Vector2 arrival)
+    {
+        choice = true;
+        Destination = type;
+        SetSameSceneArrival(arrival);
+        SetLocked(false);
+        var visual = GetComponent<SpriteRenderer>();
+        if (visual != null) visual.color = Tint;
+    }
+
+    public bool CanEnter(PlayerController2D player) =>
+        choice && !Locked && !Used && isActiveAndEnabled && player != null &&
+        GetComponent<Collider2D>().Distance(player.GetComponent<BoxCollider2D>()).isOverlapped;
+
+    public void Travel(PlayerController2D player, float arrivalAngle = 0f)
+    {
+        isLoading = true;
+        var body = player.GetComponent<Rigidbody2D>();
+        var gravity = GravityRotator.Instance;
+        gravity.Rotate(arrivalAngle - gravity.GravityAngle);
+        body.rotation = arrivalAngle;
+        body.position = sameSceneArrival.Value;
+        body.linearVelocity = Vector2.zero;
+        body.angularVelocity = 0f;
+    }
+
     private void Reset()
     {
         // Runs when the component is added: make the collider a trigger automatically
@@ -49,18 +93,11 @@ public class Portal : MonoBehaviour
         // Identify the player by its component instead of a tag string.
         // GetComponentInParent also works if the collider sits on a child object.
         var player = other.GetComponentInParent<PlayerController2D>();
-        if (Locked || isLoading || player == null) return;
+        if (choice || Locked || isLoading || player == null) return;
 
         if (sameSceneArrival.HasValue)
         {
-            isLoading = true; // One-way showcase portal.
-            var body = player.GetComponent<Rigidbody2D>();
-            var gravity = GravityRotator.Instance;
-            gravity.Rotate(-gravity.GravityAngle);
-            body.rotation = 0f;
-            body.position = sameSceneArrival.Value;
-            body.linearVelocity = Vector2.zero;
-            body.angularVelocity = 0f;
+            Travel(player);
             return;
         }
 

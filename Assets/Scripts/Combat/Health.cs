@@ -58,9 +58,17 @@ namespace GravityRoguelike.Combat
             baseMaxHealth = maxHealth;
         }
 
-        /// <summary>Fills health and clears immunity whenever the object is enabled.</summary>
+        // A paused encounter resumes with the same health, unlike a fresh spawn.
+        private bool resumeEncounter;
+        internal void PauseEncounter() => resumeEncounter = true;
+
         private void OnEnable()
         {
+            if (resumeEncounter)
+            {
+                resumeEncounter = false;
+                return;
+            }
             CurrentHealth = Mathf.Max(1, MaxHealth);
             invincibleUntil = 0f;         // fresh start after re-enabling
         }

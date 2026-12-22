@@ -34,17 +34,20 @@ public static class MerchantBalance
         float total=0, merchants=0;
         for (int seed=0;seed<256;seed++)
         {
-            int encounter=boss!=null ? ProceduralGameplayDemo.SelectBossRoom(seed) : -1;
-            var slots=pool.MerchantSlots(seed,length,encounter);
-            float purse=0;
-            for (int i=0;i<length;i++)
+            var run = new PortalRun(seed, config.FindProperty("normalWeight").intValue,
+                config.FindProperty("hardWeight").intValue, true, boss != null);
+            var choice = new System.Random(seed ^ 0x45434F4E);
+            float purse=roomGold;
+            for (int i=0;i<length-1;i++)
             {
-                if (slots[i]) { funds.Add(purse); merchants++; }
-                else purse+=i==encounter ? bossGold : roomGold;
+                var offers = run.Options(i);
+                var encounter = offers[choice.Next(offers.Count)];
+                if (encounter == EncounterType.Merchant) { funds.Add(purse); merchants++; }
+                else purse+=encounter == EncounterType.Boss ? bossGold : roomGold;
             }
             total+=purse;
         }
-        var note=new StringBuilder("Full-clear estimate, before spending or bounty bonuses.");
+        var note=new StringBuilder("Full-clear estimate with random portal choices, before spending or bounty bonuses.");
         note.AppendLine().Append($"Normal room: {foes} planned enemies, {roomGold:0.#} gold. Boss: {bossGold:0.#}.");
         note.AppendLine().Append($"{length} rooms: {total/256:0.#} gold, {merchants/256:0.##} merchants per run.");
         foreach (float purse in funds)
