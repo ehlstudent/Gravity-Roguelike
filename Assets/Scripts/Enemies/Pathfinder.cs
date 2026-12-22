@@ -5,6 +5,8 @@ using UnityEngine;
 // implements A* for enemy pathfinding
 public static class Pathfinder
 {
+    // Generated rooms are at most 32 x 24. Allow larger hand-authored test rooms.
+    public const int MaxSearchCells = 4096;
     // Estimated cost from a to b when diagonal moves are allowed (octile distance).
     static int Heuristic(Vector2Int a, Vector2Int b)
     {
@@ -15,8 +17,9 @@ public static class Pathfinder
 
     public static List<Vector2Int> FindPath(
         Vector2Int start, Vector2Int goal,
-        Func<Vector2Int, IEnumerable<Vector2Int>> neighbors)
+        Func<Vector2Int, IEnumerable<Vector2Int>> neighbors, RectInt? bounds = null)
     {
+        if (bounds.HasValue && (!bounds.Value.Contains(start) || !bounds.Value.Contains(goal))) return null;
         var open = new List<Vector2Int> { start };
         var cameFrom = new Dictionary<Vector2Int, Vector2Int>();
         var g = new Dictionary<Vector2Int, int> { [start] = 0 };
@@ -39,15 +42,17 @@ public static class Pathfinder
 
             foreach (Vector2Int next in neighbors(current))
             {
-                if (closed.Contains(next)) continue;
+                if ((bounds.HasValue && !bounds.Value.Contains(next)) || closed.Contains(next)) continue;
 
                 int tentative = g[current] + StepCost(current, next);
-                if (g.TryGetValue(next, out int old) && tentative >= old) continue;
+                bool discovered = g.TryGetValue(next, out int old);
+                if (discovered && tentative >= old) continue;
+                if (!discovered && g.Count >= MaxSearchCells) return null;
 
                 cameFrom[next] = current;
                 g[next] = tentative;
                 f[next] = tentative + Heuristic(next, goal);
-                if (!open.Contains(next)) open.Add(next);
+                if (!discovered) open.Add(next);
             }
         }
         return null;   // no path

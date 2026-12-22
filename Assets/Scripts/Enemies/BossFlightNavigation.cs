@@ -46,7 +46,7 @@ public static class BossFlightNavigation
         for (int i = 0; i < limit; i++)
         {
             if (candidates[i] == anchor) continue;
-            var route = Pathfinder.FindPath(anchor, candidates[i], Neighbors);
+            var route = Pathfinder.FindPath(anchor, candidates[i], Neighbors, bounds);
             if (route == null || route.Count == 0) continue;
             var result = new List<Vector2> { grid.CellToWorld(anchor) };
             foreach (var cell in route) result.Add(grid.CellToWorld(cell));

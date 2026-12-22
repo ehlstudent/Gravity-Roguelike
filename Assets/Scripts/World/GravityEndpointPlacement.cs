@@ -15,6 +15,7 @@ namespace GravityRoguelike.World
         public int EvaluatedPairs { get; internal set; }
         public IReadOnlyList<PlayerState> Path { get; internal set; }
         internal IReadOnlyDictionary<Vector2Int, int> RestingCosts { get; set; }
+        internal GravityReachabilitySearch.StartRoutes Routes { get; set; }
         public string FailureReason { get; internal set; }
     }
 
@@ -82,6 +83,7 @@ namespace GravityRoguelike.World
                     result.MinimumRotations = route.MinimumRequiredGravityRotations;
                     result.Path = route.Path;
                     result.RestingCosts = routes.RestingCosts;
+                    result.Routes = routes;
                 }
             }
             if (result.Succeeded) return result;

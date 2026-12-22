@@ -118,6 +118,7 @@ namespace GravityRoguelike.World
         private bool bossDefeated => current.Defeated;
         private bool playing;
         public int CurrentRoomIndex => run?.Depth ?? 0;
+        public string CurrentRoomLabel => run?.RoomLabel;
         public int BossPortalsOffered => run?.BossOffers ?? 0;
         public int MerchantPortalsOffered => run?.MerchantOffers ?? 0;
         public int ChoiceCount => run != null && run.Open ? run.Options(run.Depth).Count : 0;
@@ -156,13 +157,21 @@ namespace GravityRoguelike.World
             if (!externalRunFlow) StartCoroutine(GenerateMap());
         }
 
-        private static bool PortalKeyPressed()
+        private UnityEngine.InputSystem.Controls.KeyControl portalKey;
+        private string keyboardLayout;
+
+        private bool PortalKeyPressed()
         {
             if (Gamepad.current?.buttonNorth.wasPressedThisFrame == true) return true;
             var keyboard = Keyboard.current;
             if (keyboard == null) return false;
             // Resolve the printed Y on both QWERTZ and QWERTY keyboards.
-            return (keyboard.FindKeyOnCurrentKeyboardLayout("y") ?? keyboard.yKey).wasPressedThisFrame;
+            if (portalKey == null || portalKey.device != keyboard || keyboardLayout != keyboard.keyboardLayout)
+            {
+                keyboardLayout = keyboard.keyboardLayout;
+                portalKey = keyboard.FindKeyOnCurrentKeyboardLayout("y") ?? keyboard.yKey;
+            }
+            return portalKey.wasPressedThisFrame;
         }
 
         private void Update()
@@ -289,21 +298,27 @@ namespace GravityRoguelike.World
         private bool TryWorld(int candidate, out string reason)
         {
             run = new PortalRun(candidate, normalWeight, hardWeight, merchantPool != null, bossPrefab != null);
-            var world = RoomPlacementGenerator.Generate(new RectInt(0, 0, 240, 180), candidate,
+            var placement = RoomPlacementGenerator.Generate(new RectInt(0, 0, 240, 180), candidate,
                 42, 18, 32, 14, 24, 3, 1400).World;
+            var world = new WorldData(placement.Bounds, placement.Seed);
             var shops = new Queue<RoomData>();
             var caves = new Queue<RoomData>();
-            foreach (var room in world.Rooms)
+            foreach (var room in placement.Rooms)
             {
                 if (merchantPool != null && shops.Count < 3)
                 {
                     MerchantRoomTemplate.Build(room);
+                    world.AddRoom(room);
                     shops.Enqueue(room);
                     continue;
                 }
                 RoomNoiseGenerator.Generate(room, .45f);
                 RoomCellularAutomata.ApplyIterations(room, 5, 2);
-                if (RoomRegionCleanup.Clean(room).Succeeded) caves.Enqueue(room);
+                if (!RoomRegionCleanup.Clean(room).Succeeded) continue;
+                caves.Enqueue(room);
+                world.AddRoom(room);
+                // Later candidates cannot be dequeued within the evaluation budget.
+                if (caves.Count >= maxRoomPairEvaluations) break;
             }
             if (roomVisuals != null) roomVisuals.SetDecorationSeed(world.Seed);
             roomRenderer.RenderWorld(world);
@@ -417,7 +432,8 @@ namespace GravityRoguelike.World
 
             if (count == 1) return option;
             // Each alternative needs its own gravity path and physical clearance.
-            var routes = GravityReachabilitySearch.Explore(room, leg.Start.Value, GravityDirection.Down);
+            var routes = leg.Routes;
+            leg.Routes = null;
             var cells = new List<Vector2Int>(routes.RestingCosts.Keys);
             cells.Sort((a, b) => a.y == b.y ? a.x.CompareTo(b.x) : a.y.CompareTo(b.y));
             int placed = 1;
@@ -478,6 +494,9 @@ namespace GravityRoguelike.World
         {
             foreach (var exit in exits) exit.gameObject.SetActive(false);
             current = room;
+            if (enemyGrid != null) enemyGrid.ActiveRoom = room.Room.Bounds;
+            if (roomVisuals != null) roomVisuals.SetVisibleRoom(room.Room.Bounds);
+            routeHint = IsMerchantRoom ? "" : "\nRoute to first exit: " + TurnKeys(room.Leg);
             boss = room.Boss;
             int depth = CurrentRoomIndex;
             bool final = depth == RoomCount - 1;
@@ -556,6 +575,8 @@ namespace GravityRoguelike.World
 
         private void ClearEncounter()
         {
+            if (enemyGrid != null) enemyGrid.ActiveRoom = null;
+            if (roomVisuals != null) roomVisuals.SetVisibleRoom(null);
             foreach (var row in options)
             {
                 if (row == null) continue;
@@ -648,8 +669,11 @@ namespace GravityRoguelike.World
             ResetEconomy();
         }
 
+        private string routeHint;
+
         private void OnGUI()
         {
+            if (Event.current.type != EventType.Repaint) return;
             if (GravityRoguelike.UI.FrontEndMenu.BlocksGameplay) return;
             if (externalRunFlow && !playing) return;
             string stage = "";
@@ -659,8 +683,8 @@ namespace GravityRoguelike.World
                 string objective = IsMerchantRoom ? "Trade or choose a portal" : IsCurrentBossRoom && !bossDefeated ? "Defeat the Void Bat"
                     : CurrentExitLocked ? $"Enemies defeated: {kills}/{Quota(current.Type)}"
                     : index == RoomCount - 1 ? "Reach the green goal" : "Choose a portal with Y";
-                stage = goal.Complete ? "LEVEL COMPLETE" : $"Room {index + 1}/{RoomCount} — {current.Type}: {objective}";
-                if (!goal.Complete && !IsMerchantRoom) stage += "\nRoute to first exit: " + TurnKeys(current.Leg);
+                stage = goal.Complete ? "LEVEL COMPLETE" : $"Room {CurrentRoomLabel} — {current.Type}: {objective}";
+                if (!goal.Complete) stage += routeHint;
             }
             GUI.Box(new Rect(12, 100, 430, 86), $"{status}\n{stage}\nA/D: Move    Space: Jump    Q/E: Rotate gravity    R: New run");
         }

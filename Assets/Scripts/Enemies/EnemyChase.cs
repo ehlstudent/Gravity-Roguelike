@@ -63,7 +63,7 @@ public class EnemyChase : MonoBehaviour
     void Repath()
     {
         Vector2Int start = grid.WorldToCell(transform.position);
-        path = Pathfinder.FindPath(start, grid.WorldToCell(player.position), grid.FlyingNeighbors8);
+        path = Pathfinder.FindPath(start, grid.WorldToCell(player.position), grid.FlyingNeighbors8, grid.SearchBounds);
 
         if (path != null)
             path = Pathfinder.Smooth(path, start, (a, b) => grid.HasClearLine(a, b, bodyRadius));
