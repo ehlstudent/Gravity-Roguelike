@@ -125,6 +125,13 @@ namespace GravityRoguelike.UI
                 Label("PAUSE", .5f, .67f, 56, Color.white);
                 Button("Weiterspielen", .5f, .51f, Play);
                 Button("Zum Hauptmenü", .5f, .39f, () => Show(Screen.Main));
+                var gravity = GravityRotator.Instance;
+                if (gravity != null)
+                    Button("Reduce Motion: " + (gravity.ReduceMotion ? "An" : "Aus"), .5f, .27f, () =>
+                    {
+                        gravity.ReduceMotion = !gravity.ReduceMotion;
+                        Show(Screen.Pause);
+                    });
             }
         }
 

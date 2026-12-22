@@ -10,7 +10,7 @@ namespace GravityRoguelike.World
         {
             public Vector2Int Cell;
             public int Config, Section, Parent, Cost;
-            public bool Clockwise;
+            public GravityTurn Turn;
         }
 
         public static GravityEndpointPlacementResult Find(RoomData room, RoomGravityField field, BoxCollider2D player,
@@ -55,10 +55,10 @@ namespace GravityRoguelike.World
                     var current = nodes[n];
                     if (current.Cost >= maximum) continue;
                     expansions--;
-                    for (int turn=0; turn<2; turn++)
+                    for (int turn=0; turn<3; turn++)
                     {
-                        bool clockwise = turn == 0;
-                        int config = RoomGravityField.Turn(current.Config,current.Section,clockwise);
+                        var move = (GravityTurn)turn;
+                        int config = RoomGravityField.Turn(current.Config,current.Section,move);
                         Vector2Int cell = current.Cell;
                         int section = current.Section;
                         traceId++;
@@ -75,7 +75,7 @@ namespace GravityRoguelike.World
                         }
                         if (!settled || !seen.Add((cell,config,section))) continue;
                         int cost = current.Cost+1;
-                        nodes.Add(new Landing { Cell=cell, Section=section, Config=config, Parent=n, Cost=cost, Clockwise=clockwise });
+                        nodes.Add(new Landing { Cell=cell, Section=section, Config=config, Parent=n, Cost=cost, Turn=move });
                         if (!resting.ContainsKey(cell)) resting.Add(cell,cost);
                         if (resting[cell] >= minimum && Distance(start,cell) >= minDistance && cell != start)
                             goals.Add(nodes.Count-1);
@@ -91,18 +91,19 @@ namespace GravityRoguelike.World
                     if (tries++ >= 8) break;
                     if (++result.EvaluatedPairs > pairLimit || ticks <= 0) return result;
                     var path = new List<PlayerState>();
-                    var turns = new List<bool>();
+                    var turns = new List<GravityTurn>();
                     for (int i=index; i>=0; i=nodes[i].Parent)
                     {
                         Landing node = nodes[i];
                         path.Add(new PlayerState(node.Cell, RoomGravityField.DirectionAt(node.Config,node.Section)));
-                        if (node.Parent >= 0) turns.Add(node.Clockwise);
+                        if (node.Parent >= 0) turns.Add(node.Turn);
                     }
                     path.Reverse(); turns.Reverse();
                     if (!replay.Accept(field,room,spawn,marker,path,turns,ref ticks)) continue;
                     result.Start=start; result.Goal=nodes[index].Cell; result.Path=path;
                     result.Distance=Distance(start,nodes[index].Cell); result.RestingCosts=resting;
-                    result.SectionTurnKeys=string.Join(" → ",turns.ConvertAll(t=>t ? "Q" : "E"));
+                    result.SectionTurnKeys=string.Join(" → ",turns.ConvertAll(t => GravityRotator.Instance != null ? GravityRotator.Instance.Binding(t).ToString() :
+                        t == GravityTurn.Left ? "Q" : t == GravityTurn.Right ? "E" : "X"));
                     result.InitialGravity=GravityDirection.Down;
                     result.MinimumRotations=resting[nodes[index].Cell]; result.FailureReason=null;
                     return result;

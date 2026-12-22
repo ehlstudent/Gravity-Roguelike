@@ -54,6 +54,7 @@ public class Portal : MonoBehaviour
         if (sameSceneArrival.HasValue)
         {
             isLoading = true; // One-way showcase portal.
+            GravityRoguelike.Combat.ProjectileMotion.ClearRoom(gameObject.scene, player.transform.position);
             var body = player.GetComponent<Rigidbody2D>();
             var gravity = GravityRotator.Instance;
             gravity.Rotate(-gravity.GravityAngle);

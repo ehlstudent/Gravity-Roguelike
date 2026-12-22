@@ -15,7 +15,7 @@ public class GravityRotator : MonoBehaviour
     public static GravityRotator Instance { get; private set; }
 
     // Raised after every gravity rotation; passes the new gravity direction as a unit
-    // vector (e.g. (0,-1)). Used by enemies (bat)
+    // vector (e.g. (0,-1)) after the direction has changed.
     public static event System.Action<Vector2Int> GravityChanged;
 
     // Raised when Q/E is pressed but the rotation is not allowed. Passes the remaining
@@ -29,7 +29,8 @@ public class GravityRotator : MonoBehaviour
     {
         Instance = null;
         SectionRotated = null;
-        GravityChanged = null; // reset event used by enemies (bat)
+        OnGravitySwitchRequested = null;
+        GravityChanged = null;
         RotationBlocked = null;
         SceneManager.sceneLoaded -= OnSceneLoaded;
     }
@@ -55,8 +56,38 @@ public class GravityRotator : MonoBehaviour
     [Header("Rotation")]
     [Tooltip("Degrees per key press. With the camera rotating along, a positive step turns the room clockwise on screen.")]
     [SerializeField] private float stepAngle = 90f;
-    [Tooltip("Minimum time between two rotations, in seconds.")]
-    [SerializeField] private float cooldown = 1f;
+    public const float DefaultRotationCooldown = 1.5f;
+    [Tooltip("Minimum scaled seconds between two successful Q/E rotations.")]
+    [UnityEngine.Serialization.FormerlySerializedAs("cooldown")]
+    [SerializeField, Min(0)] private float rotationCooldown = DefaultRotationCooldown;
+    [SerializeField, Min(0)] private float inputBuffer = .15f;
+    [SerializeField] private bool reduceMotion;
+    public bool ReduceMotion { get => reduceMotion; set => reduceMotion = value; }
+    public float LastRejectedAt { get; private set; } = float.NegativeInfinity;
+    public const float DefaultSwitchDelay = .5f;
+    [SerializeField, Range(0,3)] private float gravitySwitchDelay = DefaultSwitchDelay;
+    [SerializeField] private Key leftKey = Key.Q, rightKey = Key.E, flipKey = Key.X;
+    public Key Binding(GravityTurn turn) => turn == GravityTurn.Left ? leftKey : turn == GravityTurn.Right ? rightKey : flipKey;
+    public float SwitchDelay => gravitySwitchDelay;
+    public static event System.Action<RoomGravityField,int,Vector2Int> OnGravitySwitchRequested;
+    private struct Request
+    {
+        public GravityTurn turn;
+        public RoomGravityField field;
+        public int section;
+        public Vector2Int direction;
+        public float degrees;
+    }
+    private Request? buffered, pending;
+    private float remaining;
+    private GravityRoguelike.Combat.Health health;
+    private Rigidbody2D playerBody;
+    public bool HasPending => pending.HasValue;
+    public RoomGravityField PendingField => pending?.field;
+    public int PendingSection => pending?.section ?? -1;
+    public Vector2Int PendingDirection => pending?.direction ?? Vector2Int.zero;
+    public float RemainingDelay => remaining;
+    public float ChargeProgress => pending.HasValue && SwitchDelay > 0 ? Mathf.Clamp01(1f - remaining / SwitchDelay) : 1f;
     [Tooltip("If enabled, the gravity can only be rotated while the player is standing on the ground.")]
     [SerializeField] private bool onlyWhenGrounded = false;
     [SerializeField] private PlayerController2D player;   // optional, found automatically
@@ -71,6 +102,7 @@ public class GravityRotator : MonoBehaviour
 
     private InputAction rotateLeftAction;
     private InputAction rotateRightAction;
+    private InputAction flipAction;
     private Vector2 defaultGravity;
     private float gravityStrength;
     private float cooldownTimer;
@@ -79,16 +111,20 @@ public class GravityRotator : MonoBehaviour
     public void BindPlayer(PlayerController2D target)
     {
         player = target;
+        health = target.GetComponent<GravityRoguelike.Combat.Health>();
+        playerBody = target.GetComponent<Rigidbody2D>();
         followedBody = target.GetComponent<GravityBody>();
         cooldownTimer = 0f;
+        buffered = pending = null;
+        remaining = 0f;
     }
 
     /// <summary>Seconds until the next rotation is allowed (0 = ready). Useful for UI.</summary>
-    public float TurnCooldown => cooldown;
+    public float TurnCooldown => Mathf.Max(rotationCooldown, gravitySwitchDelay);
     public float CooldownRemaining => Mathf.Max(0f, cooldownTimer);
 
     /// <summary>0..1, 1 = ready. Useful for a cooldown bar.</summary>
-    public float CooldownProgress => cooldown > 0f ? 1f - CooldownRemaining / cooldown : 1f;
+    public float CooldownProgress => TurnCooldown > 0f ? 1f - CooldownRemaining / TurnCooldown : 1f;
 
     private void Awake()
     {
@@ -104,37 +140,53 @@ public class GravityRotator : MonoBehaviour
         defaultGravity = Physics2D.gravity;
         gravityStrength = defaultGravity.magnitude;
 
-        // Q: room turns counterclockwise, E: room turns clockwise. Gamepad: shoulder buttons.
-        rotateLeftAction = new InputAction("RotateLeft", InputActionType.Button);
-        rotateLeftAction.AddBinding("<Keyboard>/q");
+        rotateLeftAction = MakeTurnAction("RotateLeft", leftKey);
         rotateLeftAction.AddBinding("<Gamepad>/leftShoulder");
-
-        rotateRightAction = new InputAction("RotateRight", InputActionType.Button);
-        rotateRightAction.AddBinding("<Keyboard>/e");
+        rotateRightAction = MakeTurnAction("RotateRight", rightKey);
         rotateRightAction.AddBinding("<Gamepad>/rightShoulder");
+        flipAction = MakeTurnAction("FlipGravity", flipKey);
+    }
+
+    private static InputAction MakeTurnAction(string name, Key key)
+    {
+        var action = new InputAction(name, InputActionType.Button);
+        if (key != Key.None)
+        {
+            string control = Keyboard.current != null ? Keyboard.current[key].name : key.ToString();
+            action.AddBinding("<Keyboard>/" + control);
+        }
+        return action;
     }
 
     private void Start()
     {
         if (player == null) player = FindFirstObjectByType<PlayerController2D>();
+        if (player != null) BindPlayer(player);
         if (logRotations)
-            Debug.Log($"GravityRotator active (Q = left, E = right). Player found: {(player != null ? player.name : "none")}.", this);
+            Debug.Log($"Gravity controls: {leftKey} / {rightKey}, {flipKey} to flip.", this);
     }
 
     private void OnEnable()
     {
         rotateLeftAction?.Enable();
         rotateRightAction?.Enable();
+        flipAction?.Enable();
     }
 
     private void OnDisable()
     {
+        buffered = pending = null;
+        remaining = 0f;
         rotateLeftAction?.Disable();
         rotateRightAction?.Disable();
+        flipAction?.Disable();
     }
 
     private void OnDestroy()
     {
+        rotateLeftAction?.Dispose();
+        rotateRightAction?.Dispose();
+        flipAction?.Dispose();
         if (Instance != this) return;
         // Physics2D.gravity is global: reset it so the next scene starts with normal gravity.
         Physics2D.gravity = defaultGravity;
@@ -143,49 +195,84 @@ public class GravityRotator : MonoBehaviour
 
     private void Update()
     {
-        if (cooldownTimer > 0f) cooldownTimer -= Time.deltaTime;
-
-        bool leftPressed = rotateLeftAction.WasPressedThisFrame();
-        bool rightPressed = rotateRightAction.WasPressedThisFrame();
-        if (!leftPressed && !rightPressed) return;
-
-        // Presses during the cooldown (or in the air, if required) are ignored, but reported for feedback.
-        if (cooldownTimer > 0f)
+        if (player == null || !player.isActiveAndEnabled || (health != null && health.IsDead))
         {
-            RotationBlocked?.Invoke(cooldownTimer);
+            buffered = pending = null;
+            remaining = 0f;
             return;
         }
         if (Time.timeScale <= 0f || GravityRoguelike.UI.FrontEndMenu.BlocksGameplay) return;
-        if (followedBody != null && followedBody.isActiveAndEnabled)
+        cooldownTimer = Mathf.Max(0f, cooldownTimer - Time.deltaTime);
+        if (pending.HasValue)
         {
-            followedBody.Sample();
-            var field = followedBody.Field;
-            if (field != null)
-            {
-                field.Rotate(followedBody.Section, leftPressed);
-                followedBody.Sample();
-                Vector2Int down = Vector2Int.RoundToInt(followedBody.Down);
-                cooldownTimer = cooldown;
-                SectionRotated?.Invoke(field, followedBody.Section, down);
-                GravityChanged?.Invoke(down);
-                return;
-            }
-        }
-        if (onlyWhenGrounded && player != null && !player.IsGrounded)
-        {
-            RotationBlocked?.Invoke(0f);
+            remaining = Mathf.Max(0f, remaining - Time.deltaTime);
+            var request = pending.Value;
+            if (!InRequestRoom(request)) { pending = null; remaining = 0f; }
+            else if (remaining <= 0f) Apply(request);
             return;
         }
-
-        if (leftPressed) Rotate(-stepAngle);
-        else Rotate(stepAngle);
+        GravityTurn? turn = rotateLeftAction.WasPressedThisFrame() ? GravityTurn.Left :
+            rotateRightAction.WasPressedThisFrame() ? GravityTurn.Right :
+            flipAction.WasPressedThisFrame() ? GravityTurn.Flip : (GravityTurn?)null;
+        if (!turn.HasValue && (!buffered.HasValue || cooldownTimer > 0f)) return;
+        Request next;
+        if (turn.HasValue)
+        {
+            if (followedBody != null) followedBody.Sample();
+            var field = followedBody != null ? followedBody.Field : null;
+            if (field == null && RoomGravityField.HasFields) return;
+            if (field == null && onlyWhenGrounded && !player.IsGrounded) { RotationBlocked?.Invoke(0f); return; }
+            int section = field != null ? followedBody.Section : -1;
+            float degrees = turn == GravityTurn.Flip ? 180f : turn == GravityTurn.Left ? -stepAngle : stepAngle;
+            Vector2Int dir = field != null ? RoomGravityField.Axis(RoomGravityField.DirectionAt(
+                RoomGravityField.Turn(field.Configuration,section,turn.Value),section)) :
+                Vector2Int.RoundToInt((Vector2)(Quaternion.Euler(0,0,GravityAngle+degrees)*Vector2.down));
+            next = new Request { field=field, section=section, turn=turn.Value, degrees=degrees, direction=dir };
+        }
+        else next = buffered.Value;
+        if (cooldownTimer > 0f)
+        {
+            if (cooldownTimer <= inputBuffer) buffered = next;
+            else if (Time.time - LastRejectedAt >= .5f) LastRejectedAt = Time.time;
+            RotationBlocked?.Invoke(cooldownTimer);
+            return;
+        }
+        buffered = null;
+        if (!InRequestRoom(next) || (next.section < 0 && onlyWhenGrounded && !player.IsGrounded)) return;
+        pending = next;
+        remaining = SwitchDelay;
+        cooldownTimer = TurnCooldown;
+        OnGravitySwitchRequested?.Invoke(next.field,next.section,next.direction);
+        if (remaining <= 0f && pending.HasValue) Apply(next);
     }
 
-    /// <summary>Rotates the gravity by the given angle in degrees.</summary>
+    private bool InRequestRoom(Request request) => request.section < 0 ? !RoomGravityField.HasFields :
+        request.field != null && request.field.isActiveAndEnabled &&
+        RoomGravityField.At(playerBody.position) == request.field;
+
+    private void Apply(Request request)
+    {
+        pending = null;
+        remaining = 0f;
+        if (request.field == null) { ApplyGlobal(request.degrees); return; }
+        request.field.Rotate(request.section, request.turn);
+        followedBody.Sample();
+        SectionRotated?.Invoke(request.field,request.section,request.direction);
+        GravityChanged?.Invoke(request.direction);
+    }
+
+    // Portal arrivals and run resets supersede any pending or buffered input.
     public void Rotate(float degrees)
     {
-        // Portal arrivals and run resets request a legacy global reset. Fields keep their own state.
+        buffered = pending = null;
+        remaining = 0f;
         if (RoomGravityField.HasFields) return;
+        cooldownTimer = TurnCooldown;
+        ApplyGlobal(degrees);
+    }
+
+    private void ApplyGlobal(float degrees)
+    {
         GravityAngle = Mathf.Repeat(GravityAngle + degrees, 360f);
 
         Vector2 down = GravityRotation * Vector2.down;
@@ -193,8 +280,7 @@ public class GravityRotator : MonoBehaviour
         down = new Vector2(Mathf.Round(down.x * 1000f) / 1000f, Mathf.Round(down.y * 1000f) / 1000f);
         Physics2D.gravity = down * gravityStrength;
 
-        cooldownTimer = cooldown;
-        GravityChanged?.Invoke(Vector2Int.RoundToInt(down));   // tell listeners (bats, etc.)
+        GravityChanged?.Invoke(Vector2Int.RoundToInt(down));
         if (logRotations) Debug.Log($"Gravity rotated: angle {GravityAngle}, gravity {Physics2D.gravity}.", this);
     }
 }

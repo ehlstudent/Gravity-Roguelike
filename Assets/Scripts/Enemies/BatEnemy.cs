@@ -78,7 +78,7 @@ public class BatEnemy : Enemy
 
     private void OnEnable()
     {
-        GravityRotator.GravityChanged += OnGravityChanged;
+        GravityRotator.OnGravitySwitchRequested += OnGravityChanged;
         localGravity.DirectionChanged += AlignWithGravity;
         AlignWithGravity(GravityRoguelike.World.RoomGravityField.DownAt(rb.position));
         UpdateMovement();
@@ -87,7 +87,7 @@ public class BatEnemy : Enemy
     private void OnDisable()
     {
         localGravity.DirectionChanged -= AlignWithGravity;
-        GravityRotator.GravityChanged -= OnGravityChanged;
+        GravityRotator.OnGravitySwitchRequested -= OnGravityChanged;
         if (chase != null) chase.enabled = false;
     }
 
@@ -102,7 +102,7 @@ public class BatEnemy : Enemy
     public override bool CanSpawnAt(RoomGrid grid, Vector2Int cell) =>
         !grid.IsSolid(cell) && grid.IsSolid(cell - grid.GravityAt(cell));
 
-    private void OnGravityChanged(Vector2Int down)
+    private void OnGravityChanged(GravityRoguelike.World.RoomGravityField field, int section, Vector2Int down)
     {
         if (state == State.Sleep) SetState(State.Awake);
     }
@@ -195,7 +195,7 @@ public class BatEnemy : Enemy
         if (!HasClearShot()) return;
         Vector2 direction = TargetCenter - (Vector2)firePoint.position;
         if (direction.sqrMagnitude < 0.000001f) return;
-        Instantiate(projectilePrefab, firePoint.position, Quaternion.identity).Launch(transform, direction);
+        Instantiate(projectilePrefab, firePoint.position, Quaternion.identity).Launch(transform, direction, player);
     }
 
     public void FinishAttack()
@@ -228,7 +228,7 @@ public class BatEnemy : Enemy
     {
         if (state == State.Dead) return;
         SetState(State.Dead);
-        GravityRotator.GravityChanged -= OnGravityChanged;
+        GravityRotator.OnGravitySwitchRequested -= OnGravityChanged;
         foreach (Collider2D collider in GetComponentsInChildren<Collider2D>()) collider.enabled = false;
         rb.linearVelocity = Vector2.zero;
         if (localGravity.Field == null) rb.simulated = false;

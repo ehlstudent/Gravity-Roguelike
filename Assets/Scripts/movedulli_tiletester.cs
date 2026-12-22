@@ -41,6 +41,11 @@ public class PlayerController2D : MonoBehaviour
     [SerializeField] private float coyoteTime = 0.1f;     // grace period after leaving a ledge
     [SerializeField] private float jumpBufferTime = 0.1f; // jump press remembered shortly before landing
 
+    [Header("Gravity turns")]
+    [Tooltip("Seconds to turn toward a new down direction and build up its pull. Zero applies gravity immediately.")]
+    [SerializeField, Min(0f)] private float gravityAdjustmentTime = .35f;
+    internal float GravityAdjustmentTime => gravityAdjustmentTime;
+
     [Header("Wall Handling")]
     [Tooltip("Distance in front of the player in which a wall stops sideways movement (avoids pressing into walls).")]
     [SerializeField] private float wallCheckDistance = 0.05f;
@@ -218,6 +223,8 @@ public class PlayerController2D : MonoBehaviour
         Vector2 right = transform.right;
         float upSpeed = Vector2.Dot(rb.linearVelocity, up);
         float sideSpeed = horizontalInput * moveSpeed;
+        if (!IsDashing)
+            sideSpeed = localGravity.Adjustment.Steer(Vector2.Dot(rb.linearVelocity, right), sideSpeed);
 
         if (IsDashing)
         {
@@ -240,7 +247,8 @@ public class PlayerController2D : MonoBehaviour
 
         // Don't keep pushing into a wall: that makes the player jitter, stick to the
         // wall while falling, or get caught on tile edges.
-        if (Mathf.Abs(sideSpeed) > 0.01f && IsWallAhead(right * Mathf.Sign(sideSpeed)))
+        if ((IsDashing || horizontalInput != 0f || localGravity.Adjustment.Pull >= 1f) &&
+            Mathf.Abs(sideSpeed) > 0.01f && IsWallAhead(right * Mathf.Sign(sideSpeed)))
             sideSpeed = 0f;
 
         rb.linearVelocity = right * sideSpeed + up * upSpeed;
@@ -295,12 +303,10 @@ public class PlayerController2D : MonoBehaviour
 
     private void AlignToGravity()
     {
-        float targetAngle = localGravity.Field != null ? Vector2.SignedAngle(Vector2.down, localGravity.Down) :
-            GravityRotator.Instance != null ? GravityRotator.Instance.GravityAngle : 0f;
+        float targetAngle = localGravity.Adjustment.Angle;
         if (Mathf.Approximately(Mathf.DeltaAngle(rb.rotation, targetAngle), 0f)) return;
 
-        // Snap instantly; the camera rotates smoothly, so it still looks like a turn.
-        // Setting the rotation directly works even with "Freeze Rotation" enabled.
+        // The fixed-step gravity adjustment also drives the feet, controls and collider orientation.
         rb.rotation = targetAngle;
         transform.rotation = Quaternion.Euler(0f, 0f, targetAngle);
 

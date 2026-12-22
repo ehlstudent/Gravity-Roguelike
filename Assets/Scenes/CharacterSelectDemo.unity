@@ -528,6 +528,73 @@ MonoBehaviour:
   enemySpawner: {fileID: 61009901}
   enemyGrid: {fileID: 61009902}
   bossPrefab: {fileID: 4592646363377531318, guid: 153cba0a8e2671141b90ed462dc51fee, type: 3}
+  fracturedGravity: 1
+  fracture:
+    minStrength: 9.81
+    maxStrength: 18
+    strengthByDepth:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    nonSouthChance:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 0.75
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 0.75
+        inSlope: 0.75
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    hysteresis: 0.06
+    opposingBorderDamping: 0.16
+    terminalSpeedFactor: 1
+    compensateJump: 1
+    knockbackMultiplier: 1
+    searchBudget: 6000
+    replayTickBudget: 24000
+    showFlow: 1
+    tintAlpha: 0.035
+    flowAlpha: 0.16
+    flowDensity: 10
+    showCompass: 1
+    compassPosition: {x: 20, y: 172}
+    showGizmos: 1
+  sectionFlowMaterial: {fileID: 2100000, guid: f3c74d7878bf7b84eb103256c7d5d471, type: 2}
 --- !u!114 &780976669
 MonoBehaviour:
   m_ObjectHideFlags: 0

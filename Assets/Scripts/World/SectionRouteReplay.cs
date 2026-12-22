@@ -17,7 +17,7 @@ namespace GravityRoguelike.World
         private readonly PlayerController2D movement;
         private readonly ContactFilter2D ground;
         private readonly Collider2D[] overlaps = new Collider2D[8];
-        private readonly float influence, cooldown;
+        private readonly float influence, cooldown, switchDelay;
         private static int sequence;
 
         public SectionRouteReplay(Tilemap source, BoxCollider2D footprint)
@@ -50,7 +50,8 @@ namespace GravityRoguelike.World
             movement = footprint.GetComponent<PlayerController2D>();
             var originalBody = footprint.attachedRigidbody;
             influence = footprint.TryGetComponent<GravityBody>(out var gravityBody) ? gravityBody.gravityInfluence : originalBody.gravityScale;
-            cooldown = GravityRotator.Instance != null ? GravityRotator.Instance.TurnCooldown : 1f;
+            cooldown = GravityRotator.Instance != null ? GravityRotator.Instance.TurnCooldown : GravityRotator.DefaultRotationCooldown;
+            switchDelay = GravityRotator.Instance != null ? GravityRotator.Instance.SwitchDelay : GravityRotator.DefaultSwitchDelay;
             var probe = ObjectInScene("Player footprint");
             probe.layer = footprint.gameObject.layer;
             probe.transform.localScale = footprint.transform.lossyScale;
@@ -81,7 +82,7 @@ namespace GravityRoguelike.World
 
         // Wait at stable landings for the real cooldown. Reaching the target requires physical overlap.
         public bool Accept(RoomGravityField field, RoomData room, Vector2 spawn, BoxCollider2D marker,
-            IReadOnlyList<PlayerState> path, IReadOnlyList<bool> turns, ref int remaining)
+            IReadOnlyList<PlayerState> path, IReadOnlyList<GravityTurn> turns, ref int remaining)
         {
             if (influence <= 0 || path.Count != turns.Count + 1) return false;
             field.SetEntry(spawn);
@@ -101,26 +102,30 @@ namespace GravityRoguelike.World
             Physics2D.SyncTransforms();
             int config = field.Configuration, section = field.SectionAt(spawn);
             Vector2 previousDown = Vector2.down;
+            var adjustment = new PlayerGravityAdjustment();
             float dt = Time.fixedDeltaTime;
             for (int leg = 0; leg < path.Count; leg++)
             {
-                if (leg > 0)
-                {
-                    config = RoomGravityField.Turn(config, section, turns[leg-1]);
-                    body.WakeUp();
-                }
+                int requestedSection = section;
+                int delayTicks = leg > 0 ? Mathf.CeilToInt(switchDelay / dt) : 0;
                 int stable = 0;
                 int wait = Mathf.Max(3, Mathf.CeilToInt(cooldown / dt) + 2);
                 for (int tick = 0; ; tick++)
                 {
-                    if (--remaining < 0 || tick > wait + 360 || !field.Bounds.Contains(body.position)) return false;
+                    if (--remaining < 0 || tick > delayTicks + wait + 360 || !field.Bounds.Contains(body.position)) return false;
+                    if (leg > 0 && tick == delayTicks)
+                    {
+                        config = RoomGravityField.Turn(config, requestedSection, turns[leg-1]);
+                        body.WakeUp();
+                    }
                     int next = field.SectionAt(body.position, section);
                     Vector2 down = RoomGravityField.Axis(RoomGravityField.DirectionAt(config, next));
-                    if (next != section && Vector2.Dot(previousDown, down) < -.9f)
+                    if (next != section && movement.GravityAdjustmentTime <= 0f && Vector2.Dot(previousDown, down) < -.9f)
                         body.linearVelocity -= previousDown * (Vector2.Dot(body.linearVelocity, previousDown) * field.Settings.opposingBorderDamping);
                     section = next;
                     previousDown = down;
-                    float angle = Vector2.SignedAngle(Vector2.down, down);
+                    adjustment.Step(down, movement.GravityAdjustmentTime, dt);
+                    float angle = adjustment.Angle;
                     if (Mathf.Abs(Mathf.DeltaAngle(body.rotation, angle)) > .01f)
                     {
                         body.rotation = angle;
@@ -129,15 +134,25 @@ namespace GravityRoguelike.World
                     }
                     float strength = field.Strength(body.position);
                     float ratio = strength / field.Settings.minStrength;
-                    float upSpeed = Vector2.Dot(body.linearVelocity, -down);
-                    if (upSpeed < 0) upSpeed = movement.FallingVelocity(upSpeed, strength * influence,
+                    Vector2 up = body.transform.up, right = body.transform.right;
+                    float pull = strength * influence * adjustment.Pull;
+                    float upSpeed = Vector2.Dot(body.linearVelocity, up);
+                    if (upSpeed < 0) upSpeed = movement.FallingVelocity(upSpeed, pull,
                         1 + (ratio - 1) * field.Settings.terminalSpeedFactor, dt);
-                    body.linearVelocity = -down * upSpeed;
-                    body.AddForce(down * (strength * influence * body.mass));
+                    float sideSpeed = adjustment.Steer(Vector2.Dot(body.linearVelocity, right), 0f);
+                    body.linearVelocity = right * sideSpeed + up * upSpeed;
+                    body.AddForce(down * (pull * body.mass));
                     Vector2 before = body.position;
                     if (!physics.Simulate(dt)) return false;
+                    bool resting = (body.position-before).sqrMagnitude < .0000001f && body.linearVelocity.sqrMagnitude < .0001f;
+                    if (tick < delayTicks)
+                    {
+                        // Only certify requests the player can wait out at this landing.
+                        if (!resting || section != requestedSection) return false;
+                        continue;
+                    }
                     if (leg == path.Count-1 && box.Distance(target).isOverlapped) return true;
-                    stable = (body.position-before).sqrMagnitude < 0.0000001f && body.linearVelocity.sqrMagnitude < .0001f ? stable+1 : 0;
+                    stable = adjustment.Pull >= 1f && resting ? stable+1 : 0;
                     if (stable < wait) continue;
                     if ((Vector2Int)source.WorldToCell(body.position) != room.LocalToWorld(path[leg].Position) ||
                         section != field.SectionAt(source.GetCellCenterWorld((Vector3Int)room.LocalToWorld(path[leg].Position)))) return false;

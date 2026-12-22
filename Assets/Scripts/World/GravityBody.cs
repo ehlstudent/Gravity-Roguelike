@@ -3,6 +3,32 @@ using UnityEngine;
 
 namespace GravityRoguelike.World
 {
+    // Both live physics and the route replay advance this once per physics tick.
+    internal struct PlayerGravityAdjustment
+    {
+        private Vector2 target;
+        private float startAngle, elapsed;
+        public float Angle { get; private set; }
+        public float Pull { get; private set; }
+        public float Steer(float current, float desired) => Mathf.Lerp(current, desired, Pull);
+
+        public void Step(Vector2 down, float duration, float dt)
+        {
+            float goal = Vector2.SignedAngle(Vector2.down, down);
+            if (down != target)
+            {
+                elapsed = target == Vector2.zero ? duration : 0f;
+                startAngle = Angle;
+                target = down;
+            }
+            elapsed += dt;
+            float progress = duration > 0f ? Mathf.Clamp01(elapsed / duration) : 1f;
+            // Turn during the first half, then introduce the new pull during the second.
+            Angle = Mathf.LerpAngle(startAngle, goal, Mathf.SmoothStep(0f, 1f, 2f * progress));
+            Pull = Mathf.SmoothStep(0f, 1f, 2f * progress - 1f);
+        }
+    }
+
     [DefaultExecutionOrder(-500), DisallowMultipleComponent, RequireComponent(typeof(Rigidbody2D))]
     public sealed class GravityBody : MonoBehaviour
     {
@@ -14,7 +40,11 @@ namespace GravityRoguelike.World
         public int Section { get; private set; } = -1;
         public Vector2 Down { get; private set; } = Vector2.down;
         public float Strength { get; private set; }
-        public float Acceleration => Field != null ? Strength * gravityInfluence : Physics2D.gravity.magnitude * rb.gravityScale;
+        private float FullAcceleration => Field != null ? Strength * gravityInfluence : Physics2D.gravity.magnitude * rb.gravityScale;
+        public float Acceleration => FullAcceleration * (isPlayer ? adjustment.Pull : 1f);
+        private PlayerGravityAdjustment adjustment;
+        internal PlayerGravityAdjustment Adjustment => adjustment;
+        private PlayerController2D movement;
         public float StrengthRatio => Field == null ? 1 : Strength / Mathf.Max(0.01f, Field.Settings.minStrength);
         public float JumpFactor => Field != null && Field.Settings.compensateJump ? Mathf.Sqrt(StrengthRatio) : 1f;
         public float TerminalFactor => Field == null ? 1 : 1 + (StrengthRatio - 1) * Field.Settings.terminalSpeedFactor;
@@ -36,7 +66,7 @@ namespace GravityRoguelike.World
         {
             rb = GetComponent<Rigidbody2D>();
             legacyScale = rb.gravityScale;
-            isPlayer = GetComponent<PlayerController2D>() != null;
+            isPlayer = TryGetComponent(out movement);
         }
         private void OnDisable()
         {
@@ -44,6 +74,7 @@ namespace GravityRoguelike.World
             Field = null;
             Section = -1;
             lastDown = Vector2.zero;
+            adjustment = default;
         }
         public void Sample()
         {
@@ -64,7 +95,7 @@ namespace GravityRoguelike.World
                 RoomDepth01 = field.Depth01(p);
                 if (previous != Section)
                 {
-                    if (previous >= 0 && Vector2.Dot(lastDown, Down) < -0.9f)
+                    if (previous >= 0 && (!isPlayer || movement.GravityAdjustmentTime <= 0f) && Vector2.Dot(lastDown, Down) < -0.9f)
                         rb.linearVelocity -= lastDown * (Vector2.Dot(rb.linearVelocity, lastDown) * field.Settings.opposingBorderDamping);
                     field.Enter(this, previous, Section);
                 }
@@ -91,8 +122,12 @@ namespace GravityRoguelike.World
         private void FixedUpdate()
         {
             Sample();
+            if (isPlayer) adjustment.Step(Down, movement.GravityAdjustmentTime, Time.fixedDeltaTime);
             if (Field != null && gravityInfluence > 0 && rb.bodyType == RigidbodyType2D.Dynamic && rb.simulated)
                 rb.AddForce(Down * (Acceleration * rb.mass));
+            else if (isPlayer && Field == null && adjustment.Pull < 1f)
+                // Box2D supplies full global gravity here. Cancel just the portion still ramping in.
+                rb.AddForce(Physics2D.gravity * (rb.gravityScale * rb.mass * (adjustment.Pull - 1f)));
         }
     }
 }

@@ -78,10 +78,11 @@ namespace GravityRoguelike.World
                 RectInt grid = room.Bounds;
                 Vector2 min = map.CellToWorld((Vector3Int)grid.min);
                 Vector2 max = map.CellToWorld((Vector3Int)grid.max);
+                if (Mathf.Min(max.x-min.x,max.y-min.y) < 2 * fracture.minimumSectionSize) continue;
                 var field = new GameObject($"Room {room.Id} Gravity").AddComponent<RoomGravityField>();
                 field.transform.SetParent(transform, false);
                 field.Initialize(Rect.MinMaxRect(min.x, min.y, max.x, max.y), InitialField(room, RoomCount - 1),
-                    (min + max) * 0.5f, fracture);
+                    (min + max) * 0.5f, fracture, unchecked(world.Seed * 397 ^ room.Id * 7919 ^ 0x37ad51));
                 fields.Add(room.Id, field);
             }
         }
@@ -125,6 +126,20 @@ namespace GravityRoguelike.World
         /// <summary>The existing one-way portal route determines the current generated room.</summary>
         public RoomData CurrentRoom => routeRooms != null ? routeRooms[playing ? CurrentRoomIndex : 0] : null;
 
+        internal bool TryGetRoomBounds(Vector2 position, out Rect bounds)
+        {
+            if (routeRooms != null)
+                foreach (var room in routeRooms)
+                {
+                    Vector2 min = map.CellToWorld((Vector3Int)room.Bounds.min);
+                    Vector2 max = map.CellToWorld((Vector3Int)room.Bounds.max);
+                    bounds = Rect.MinMaxRect(min.x,min.y,max.x,max.y);
+                    if (bounds.Contains(position)) return true;
+                }
+            bounds = default;
+            return false;
+        }
+
         /// <summary>Converts the room's grid bounds to a world-space centre, including Grid scale.</summary>
         public bool TryGetCurrentRoomWorldPosition(out Vector2 position)
         {
@@ -156,6 +171,7 @@ namespace GravityRoguelike.World
         public IEnumerator GenerateMap()
         {
             if (generating) throw new InvalidOperationException("Map generation is already running.");
+            GravityRoguelike.Combat.ProjectileMotion.ClearRoom(gameObject.scene);
             if (roomVisuals != null) roomVisuals.BindTo(map);
             generating = true;
             ClearFields();
@@ -277,8 +293,8 @@ namespace GravityRoguelike.World
                     bool final = slot == RoomCount - 1;
                     if (fracturedGravity)
                     {
-                        var field = fields[room.Id];
-                        field.Initialize(field.Bounds, InitialField(room, slot), field.Bounds.center, fracture);
+                        if (!fields.TryGetValue(room.Id, out var field)) continue;
+                        field.SetInitialDirections(InitialField(room, slot));
                     }
                     var marker = final ? goal.GetComponent<BoxCollider2D>() : portal.GetComponent<BoxCollider2D>();
                     var leg = fracturedGravity
@@ -393,6 +409,11 @@ namespace GravityRoguelike.World
         /// <summary>Defer player-dependent objects while keeping the accepted map and its start spawn intact.</summary>
         public void SuspendPlay()
         {
+            GravityRoguelike.Combat.ProjectileMotion.ClearRoom(gameObject.scene);
+            // Class reselection starts a new run on the same validated room layout.
+            if (playing && externalRunFlow && fracturedGravity)
+                for (int i = 0; i < routeRooms.Length; i++)
+                    fields[routeRooms[i].Id].SetInitialDirections(InitialField(routeRooms[i], i));
             ClearRoomKills();
             ClearBoss();
             playing = false;
@@ -518,7 +539,9 @@ namespace GravityRoguelike.World
                 stage = goal.Complete ? "LEVEL COMPLETE" : $"Room {index + 1}/{RoomCount}{(isBossRoom ? " — BOSS ROOM" : "")}: {objective}";
                 if (!goal.Complete) stage += "\nRoute from entry: " + roomTurns[index];
             }
-            GUI.Box(new Rect(12, 70, 430, 86), $"{status}\n{stage}\nA/D: Move    Space: Jump    Q/E: Rotate gravity    R: New run");
+            var rotator = GravityRotator.Instance;
+            string turns = rotator != null ? $"{rotator.Binding(GravityTurn.Left)}/{rotator.Binding(GravityTurn.Right)}: Turn    {rotator.Binding(GravityTurn.Flip)}: Flip" : "Q/E: Turn    X: Flip";
+            GUI.Box(new Rect(12, 70, 480, 86), $"{status}\n{stage}\nA/D: Move    Space: Jump    {turns}    R: New run");
         }
 
         private static string TurnKeys(GravityEndpointPlacementResult leg)
