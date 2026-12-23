@@ -100,6 +100,27 @@ namespace GravityRoguelike.World
         private readonly string[] roomTurns = new string[RoomCount];
         private bool playing;
         private RoomData[] routeRooms;
+        private int activeEncounter = -1;
+        private CameraFollow2D roomCamera;
+
+        private void EnterRoom(int index)
+        {
+            activeEncounter = index;
+            foreach (var pair in enemyRooms)
+                if (pair.Key != null) pair.Key.gameObject.SetActive(pair.Value == index);
+
+            if (roomCamera == null) return;
+            RoomData room = routeRooms[index];
+            RectInt cells = room.Bounds;
+            if (IsMerchant(index))
+            {
+                cells = MerchantRoomTemplate.Bounds(room);
+                cells.position += room.Bounds.min;
+            }
+            Vector2 min = map.CellToWorld((Vector3Int)cells.min);
+            Vector2 max = map.CellToWorld((Vector3Int)cells.max);
+            roomCamera.FrameRoom(new Rect(min, max - min), index > 0);
+        }
 
         public int CurrentRoomIndex
         {
@@ -144,6 +165,7 @@ namespace GravityRoguelike.World
 
         private void Update()
         {
+            if (playing && activeEncounter != CurrentRoomIndex) EnterRoom(CurrentRoomIndex);
             if (playing && economy != null && economy.Room != CurrentRoomIndex)
             {
                 economy.Enter(CurrentRoomIndex,IsMerchant(CurrentRoomIndex));
@@ -300,7 +322,12 @@ namespace GravityRoguelike.World
                     selected[slot] = merchant;
                     legs[slot] = new GravityEndpointPlacementResult { Start=start, Goal=exit, InitialGravity=GravityDirection.Down,
                         Distance=exit.x-start.x, MinimumRotations=0, Path=new[] { new PlayerState(start,GravityDirection.Down),new PlayerState(exit,GravityDirection.Down) } };
-                    spawns[slot] = clearance.Center(merchant,start);
+                    if (!clearance.TryGroundedSpawn(merchant, start, playerBox, out spawns[slot]) ||
+                        !clearance.Accept(merchant, legs[slot].Path, playerBox, portal.GetComponent<BoxCollider2D>()))
+                    {
+                        reason = "Merchant entrance, walkway or exit is obstructed.";
+                        return false;
+                    }
                     continue;
                 }
                 foreach (var room in rooms)
@@ -344,13 +371,22 @@ namespace GravityRoguelike.World
                 {
                     Vector2 floor = map.CellToWorld((Vector3Int)room.LocalToWorld(new Vector2Int(room.Width/2,leg.Start.Value.y)));
                     stalls[i] = MerchantStall.Create(transform,floor,merchantPool);
-                    exclusions.Add(new Bounds(floor + Vector2.up*2,new Vector3(12,5,1)));
+                    var shop = MerchantRoomTemplate.Bounds(room);
+                    Vector3 min = map.CellToWorld((Vector3Int)room.LocalToWorld(shop.min + Vector2Int.one));
+                    Vector3 max = map.CellToWorld((Vector3Int)room.LocalToWorld(shop.max - Vector2Int.one));
+                    exclusions.Add(new Bounds((min + max) * .5f, max - min));
                     continue;
                 }
-                exclusions.Add(SpawnBounds(playerBox, spawns[i]));
+                var landing = SpawnBounds(playerBox, spawns[i]);
+                landing.Expand(new Vector3(2f, 1f, 0f));
+                exclusions.Add(landing);
                 if (itemSpawner != null)
-                    itemSpawner.SpawnInRoom(room, leg.Start.Value, leg.Goal.Value,
+                {
+                    var loot = itemSpawner.SpawnInRoom(room, leg.Start.Value, leg.Goal.Value,
                         unchecked(candidate * 31 + room.Seed), cell => clearance.Center(room, cell), leg.RestingCosts);
+                    foreach (var item in loot)
+                        exclusions.Add(new Bounds(clearance.Center(room, item.Cell), Vector3.one));
+                }
             }
             if (roomVisuals != null) roomVisuals.SetDecorationExclusions(exclusions.ToArray());
             routeRooms = selected;
@@ -429,6 +465,8 @@ namespace GravityRoguelike.World
                             enemy.Died += OnRoomEnemyDied;
                         });
             }
+            roomCamera = Camera.main != null ? Camera.main.GetComponent<CameraFollow2D>() : null;
+            EnterRoom(0);
             playing = true;
             if (enemySpawner != null) Debug.Log($"Spawned {spawnedEnemies} enemies across five rooms. Boss room: {BossRoomIndex + 1}.", this);
         }
@@ -493,6 +531,8 @@ namespace GravityRoguelike.World
 
         private void ClearRoomKills()
         {
+            if (roomCamera != null) roomCamera.ClearRoom();
+            activeEncounter = -1;
             foreach (var entry in enemyRooms)
                 if (entry.Key != null) entry.Key.Died -= OnRoomEnemyDied;
             enemyRooms.Clear();

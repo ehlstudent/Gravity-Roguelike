@@ -12,6 +12,53 @@ public class CameraFollow2D : MonoBehaviour
 
     private Vector3 velocity;
     private float angleVelocity;
+    private Camera view;
+    private Rect? room;
+    private float reveal;
+    private const float RevealSeconds = .22f;
+
+    public void FrameRoom(Rect bounds, bool transition)
+    {
+        view = GetComponent<Camera>();
+        room = bounds;
+        reveal = transition ? RevealSeconds : 0f;
+        SetTarget(target, true);
+    }
+
+    public void ClearRoom()
+    {
+        room = null;
+        reveal = 0f;
+    }
+
+    // Cover the teleport briefly instead of panning across unrelated rooms.
+    private void OnGUI()
+    {
+        if (reveal <= 0f || Event.current.type != EventType.Repaint) return;
+        var old = GUI.color;
+        GUI.color = new Color(.05f, .02f, .09f, Mathf.SmoothStep(0f, 1f, reveal / RevealSeconds));
+        GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
+        GUI.color = old;
+    }
+
+    public static Vector2 ClampCenter(Rect bounds, Vector2 center, Vector2 halfView)
+    {
+        Vector2 range = Vector2.Max(Vector2.zero, bounds.size * .5f - halfView);
+        return Vector2.Min(bounds.center + range, Vector2.Max(bounds.center - range, center));
+    }
+
+    private Vector3 Framed(Vector3 desired)
+    {
+        if (!room.HasValue || view == null || !view.orthographic) return desired;
+        float height = view.orthographicSize, width = height * view.aspect;
+        float c = Mathf.Abs(transform.right.x), s = Mathf.Abs(transform.right.y);
+        Vector2 center = ClampCenter(room.Value, desired, new Vector2(c * width + s * height, s * width + c * height));
+        // Keep the player visible near corners even halfway through a gravity turn.
+        Vector3 relative = Quaternion.Inverse(transform.rotation) * (new Vector3(center.x, center.y, desired.z) - target.position);
+        relative.x = Mathf.Clamp(relative.x, -width * .84f, width * .84f);
+        relative.y = Mathf.Clamp(relative.y, -height * .84f, height * .84f);
+        return target.position + transform.rotation * relative;
+    }
 
     /// <summary>Bind a late-spawned player (or a preview anchor); optionally snap using the existing offset.</summary>
     public void SetTarget(Transform newTarget, bool snap = false)
@@ -22,12 +69,14 @@ public class CameraFollow2D : MonoBehaviour
         if (rotateWithGravity)
             transform.rotation = Quaternion.Euler(0f, 0f,
                 GravityRotator.Instance != null ? GravityRotator.Instance.GravityAngle : 0f);
-        transform.position = target.position + transform.rotation * offset;
+        velocity = Vector3.zero;
+        transform.position = Framed(target.position + transform.rotation * offset);
     }
 
     private void LateUpdate()
     {
-        if (target == null) return;
+        reveal = Mathf.Max(0f, reveal - Time.unscaledDeltaTime);
+        if (target == null || Time.deltaTime <= 0f) return;
 
         if (rotateWithGravity)
         {
@@ -39,6 +88,8 @@ public class CameraFollow2D : MonoBehaviour
         // LateUpdate runs after the player has moved, which avoids camera jitter.
         // The offset turns with the camera, so "above the player" stays above on screen.
         Vector3 targetPosition = target.position + transform.rotation * offset;
-        transform.position = targetPosition;
+        transform.position = room.HasValue
+            ? Framed(Vector3.SmoothDamp(transform.position, Framed(targetPosition), ref velocity, smoothTime))
+            : targetPosition;
     }
 }
