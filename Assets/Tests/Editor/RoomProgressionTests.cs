@@ -8,6 +8,30 @@ namespace GravityRoguelike.Tests
     public class RoomProgressionTests
     {
         [Test]
+        public void RoomLabelsFollowPortalChoicesAndBacktracking()
+        {
+            var run = new PortalRun(42, 60, 40, true, true);
+            Assert.AreEqual("1/10", run.RoomLabel);
+            for (int depth = 1; depth < PortalRun.RoomCount; depth++)
+            {
+                string previous = run.RoomLabel;
+                for (int i = 0; i < run.Options(depth - 1).Count; i++)
+                {
+                    run.Reveal();
+                    Assert.IsTrue(run.Choose(i));
+                    Assert.AreEqual($"{depth + 1}{"ABC"[i]}/10", run.RoomLabel);
+                    Assert.IsTrue(run.Back());
+                    Assert.AreEqual(previous, run.RoomLabel);
+                }
+                run.Reveal();
+                Assert.IsTrue(run.Choose(1));
+            }
+            Assert.AreEqual("10B/10", run.RoomLabel);
+            run.Reset();
+            Assert.AreEqual("1/10", run.RoomLabel);
+        }
+
+        [Test]
         public void BacktrackingRestoresBranchAndCountsEachOfferOnlyOnce()
         {
             var run = new PortalRun(42, 60, 40, true, true);

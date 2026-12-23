@@ -15,6 +15,10 @@ namespace GravityRoguelike.World
         private readonly int[] path = new int[RoomCount];
         private readonly bool[] counted = new bool[RoomCount];
         public int CurrentOption => path[Depth];
+        private string roomLabel;
+        public string RoomLabel => roomLabel ??= Depth == 0
+            ? $"1/{RoomCount}"
+            : $"{Depth + 1}{(char)('A' + CurrentOption)}/{RoomCount}";
         public int PreviousOption => Depth > 0 ? path[Depth - 1] : -1;
         public int Depth { get; private set; }
         public int BossOffers { get; private set; }
@@ -64,6 +68,7 @@ namespace GravityRoguelike.World
         {
             Array.Clear(counted, 0, counted.Length);
             Depth = BossOffers = MerchantOffers = 0;
+            roomLabel = null;
             Open = false;
         }
 
@@ -86,6 +91,7 @@ namespace GravityRoguelike.World
             if (!Open || index < 0 || index >= rows[Depth].Length) return false;
             Open = false;
             path[++Depth] = index;
+            roomLabel = null;
             return true;
         }
 
@@ -93,6 +99,7 @@ namespace GravityRoguelike.World
         {
             if (Depth == 0) return false;
             Depth--;
+            roomLabel = null;
             Open = false;
             return true;
         }

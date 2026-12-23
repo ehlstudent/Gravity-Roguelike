@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Tilemaps;
 
@@ -21,7 +22,7 @@ namespace GravityRoguelike.World
             if (world == null) throw new ArgumentNullException(nameof(world));
             ValidateReferences();
 
-            targetTilemap.ClearAllTiles();
+            var positions = new List<Vector3Int>();
             foreach (RoomData room in world.Rooms)
             {
                 for (int y = 0; y < room.Height; y++)
@@ -31,10 +32,14 @@ namespace GravityRoguelike.World
                         var localCell = new Vector2Int(x, y);
                         if (room.GetCell(localCell) != CellType.Solid) continue;
                         Vector2Int worldCell = room.LocalToWorld(localCell);
-                        targetTilemap.SetTile(new Vector3Int(worldCell.x, worldCell.y, 0), solidTile);
+                        positions.Add(new Vector3Int(worldCell.x, worldCell.y, 0));
                     }
                 }
             }
+            var tiles = new TileBase[positions.Count];
+            Array.Fill(tiles, solidTile);
+            targetTilemap.ClearAllTiles();
+            if (tiles.Length > 0) targetTilemap.SetTiles(positions.ToArray(), tiles);
         }
 
         /// <summary>Clears dedicated output after checking both configured references.</summary>
