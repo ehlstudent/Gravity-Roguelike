@@ -1,6 +1,7 @@
 using UnityEngine;
 using GravityRoguelike.World;
 using UnityEngine.SceneManagement;
+using GravityRoguelike.VFX;
 
 [RequireComponent(typeof(Collider2D))]
 public class Portal : MonoBehaviour
@@ -9,8 +10,7 @@ public class Portal : MonoBehaviour
     // Static, so it survives the scene change.
     public static string NextSpawnId;
 
-    // Static values can survive between Play sessions in the editor (when "Reload Domain"
-    // is turned off). Clear it every time Play starts so a stale ID can't teleport the player.
+    // Clear stale spawn IDs when Play starts with domain reload disabled.
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatics()
     {
@@ -18,21 +18,43 @@ public class Portal : MonoBehaviour
     }
 
     [Header("Destination")]
-    [SerializeField] private string targetSceneName;   // must be added to File > Build Profiles / Build Settings
-    [SerializeField] private string targetSpawnId;     // ID of a SpawnPoint in the target scene
+    [SerializeField] private string targetSceneName;
+    [SerializeField] private string targetSpawnId;
 
     private bool isLoading;
     private Vector2? sameSceneArrival;
+    private SpriteRenderer halo;
+    private bool choice;
+
     public bool Locked { get; private set; }
+
     public void SetLocked(bool locked)
     {
         Locked = locked;
         var visual = GetComponent<SpriteRenderer>();
-        if (visual != null) visual.color = locked ? new Color(1f, .12f, .12f) : new Color(.7f, .25f, 1f);
+        if (visual == null) return;
+
+        visual.color = locked ? new Color(1f, .12f, .12f) : new Color(.7f, .25f, 1f);
+        if (visual.sprite == null || !Application.isPlaying) return;
+
+        if (halo == null)
+        {
+            halo = new GameObject("Portal glow").AddComponent<SpriteRenderer>();
+            halo.transform.SetParent(transform, false);
+            halo.transform.localPosition = visual.sprite.bounds.center;
+            Vector2 size = visual.sprite.bounds.size * 2.2f;
+            halo.transform.localScale = new Vector3(size.x, size.y, 1f);
+            halo.sprite = VfxAssets.SoftCircle;
+            halo.sharedMaterial = VfxAssets.GlowMaterial;
+            halo.sortingLayerID = visual.sortingLayerID;
+            halo.sortingOrder = visual.sortingOrder - 1;
+        }
+
+        halo.color = visual.color * new Color(1f, 1f, 1f, locked ? .24f : .52f);
     }
 
-    // The demo supplies a physics-validated arrival after generating its static cave.
     public bool Used => isLoading;
+
     public void SetSameSceneArrival(Vector2 position)
     {
         sameSceneArrival = position;
@@ -40,6 +62,7 @@ public class Portal : MonoBehaviour
     }
 
     public EncounterType Destination { get; private set; }
+
     public Color Tint => Destination switch
     {
         EncounterType.Hard => new Color(1f, .22f, .35f),
@@ -47,6 +70,7 @@ public class Portal : MonoBehaviour
         EncounterType.Boss => new Color(1f, .46f, .08f),
         _ => new Color(.74f, .39f, 1f)
     };
+
     public string Caption => Destination switch
     {
         EncounterType.Hard => "Schwer",
@@ -55,13 +79,13 @@ public class Portal : MonoBehaviour
         _ => "Normal"
     };
 
-    private bool choice;
     public void PrepareChoice(EncounterType type, Vector2 arrival)
     {
         choice = true;
         Destination = type;
         SetSameSceneArrival(arrival);
         SetLocked(false);
+
         var visual = GetComponent<SpriteRenderer>();
         if (visual != null) visual.color = Tint;
     }
@@ -75,7 +99,9 @@ public class Portal : MonoBehaviour
         isLoading = true;
         var body = player.GetComponent<Rigidbody2D>();
         var gravity = GravityRotator.Instance;
+
         gravity.Rotate(arrivalAngle - gravity.GravityAngle);
+        player.ResetPortalMotion();
         body.rotation = arrivalAngle;
         body.position = sameSceneArrival.Value;
         body.linearVelocity = Vector2.zero;
@@ -84,14 +110,12 @@ public class Portal : MonoBehaviour
 
     private void Reset()
     {
-        // Runs when the component is added: make the collider a trigger automatically
         GetComponent<Collider2D>().isTrigger = true;
     }
 
     private void OnTriggerEnter2D(Collider2D other)
     {
-        // Identify the player by its component instead of a tag string.
-        // GetComponentInParent also works if the collider sits on a child object.
+        // Also finds the player when the collider is on a child object.
         var player = other.GetComponentInParent<PlayerController2D>();
         if (choice || Locked || isLoading || player == null) return;
 
@@ -107,7 +131,7 @@ public class Portal : MonoBehaviour
             return;
         }
 
-        isLoading = true;                 // prevents loading twice if several colliders trigger at once
+        isLoading = true;
         NextSpawnId = targetSpawnId;
         SceneManager.LoadScene(targetSceneName);
     }

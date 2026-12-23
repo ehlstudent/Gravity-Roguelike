@@ -33,6 +33,27 @@ namespace GravityRoguelike.Tests
             Assert.AreEqual(0, run.CurrentOption);
         }
 
+        [Test]
+        public void CameraKeepsViewportInsideOffsetRoomAndCentersSmallRooms()
+        {
+            var bounds = new Rect(10, -20, 40, 20);
+            Assert.AreEqual(new Vector2(18, -5),
+                CameraFollow2D.ClampCenter(bounds, new Vector2(9, 2), new Vector2(8, 5)));
+            Assert.AreEqual(new Vector2(42, -15),
+                CameraFollow2D.ClampCenter(bounds, new Vector2(52, -25), new Vector2(8, 5)));
+            Assert.AreEqual(bounds.center,
+                CameraFollow2D.ClampCenter(bounds, Vector2.zero, new Vector2(24, 14)));
+        }
+
+        [Test]
+        public void CoinMustFitCompletelyInsideLootArea()
+        {
+            var bounds = new Rect(-2, 4, 10, 5);
+            Assert.IsTrue(Economy.GoldDropper.Fits(bounds, new Vector2(-1.5f, 8.5f), .5f));
+            Assert.IsFalse(Economy.GoldDropper.Fits(bounds, new Vector2(-1.6f, 8.5f), .5f));
+            Assert.IsFalse(Economy.GoldDropper.Fits(bounds, new Vector2(7.5f, 4.4f), .5f));
+        }
+
         [TestCase(1f, 0f, -90f)]
         [TestCase(0f, 1f, 0f)]
         [TestCase(-1f, 0f, 90f)]

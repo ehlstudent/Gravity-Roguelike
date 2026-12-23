@@ -6,7 +6,17 @@ namespace GravityRoguelike.World.Visuals
     [ExecuteAlways, DefaultExecutionOrder(1000)]
     public class BlackHoleBackdrop : MonoBehaviour
     {
+        public enum Placement
+        {
+            /// <summary>Fixed in the world behind the current room; the camera moves past it and does not turn it.</summary>
+            FixedInWorld,
+            /// <summary>Original behaviour: follows the camera and drifts slightly with room and camera position.</summary>
+            FollowCamera
+        }
+
         [SerializeField] private Camera viewCamera;
+        [Tooltip("Fixed In World: the black hole hangs still behind the current room's centre. Follow Camera: the old drifting behaviour.")]
+        [SerializeField] private Placement placement = Placement.FixedInWorld;
         [Tooltip("Optional generated run. Its current room centre takes priority over the preview anchor.")]
         [SerializeField] private ProceduralGameplayDemo generatedRun;
         [Tooltip("Optional read-only room anchor. Without one, the camera's global position supplies the viewing angle.")]
@@ -104,12 +114,25 @@ namespace GravityRoguelike.World.Visuals
             transform.localScale = Vector3.one;
             // Tiled sky is deliberately oversized; camera travel cannot uncover its edges.
             sky.size = new Vector2(halfWidth * 2.2f, halfHeight * 2.2f);
-            blackHole.localPosition = new Vector3(offset.x, offset.y + halfHeight * 0.08f, 0);
             // Supplied artwork is 96 px at 16 PPU, i.e. six units high.
             blackHole.localScale = Vector3.one * (halfHeight * 2f * blackHoleViewHeight / 6f);
+            if (placement == Placement.FixedInWorld)
+            {
+                // Same depth as the rest of the backdrop, but at a fixed world spot and upright in the world:
+                // walking and gravity turns move the view, not the black hole. A new room re-centres it.
+                Vector2 anchor = hasRoom ? roomPosition : worldReferencePoint;
+                blackHole.SetPositionAndRotation(new Vector3(anchor.x, anchor.y, transform.position.z), Quaternion.identity);
+            }
+            else
+            {
+                blackHole.localRotation = Quaternion.identity;
+                blackHole.localPosition = new Vector3(offset.x, offset.y + halfHeight * 0.08f, 0);
+            }
             if (farClouds != null)
             {
-                farClouds.localPosition = new Vector3(offset.x * 1.3f, offset.y * 1.3f, 0);
+                // Fixed In World: the clouds stay a plain screen layer without drift.
+                Vector2 cloudOffset = placement == Placement.FixedInWorld ? Vector2.zero : offset * 1.3f;
+                farClouds.localPosition = new Vector3(cloudOffset.x, cloudOffset.y, 0);
                 farClouds.localScale = new Vector3(halfWidth, halfHeight, 1);
             }
         }

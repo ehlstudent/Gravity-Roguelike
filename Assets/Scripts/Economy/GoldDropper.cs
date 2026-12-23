@@ -33,17 +33,27 @@ namespace GravityRoguelike.Economy
                 for (int ring = 1; ring <= 16 && !found; ring++)
                     for (int i = 0; i < 8; i++)
                     {
-                        Vector2 pos = (Vector2)transform.position + (Vector2)(Quaternion.Euler(0,0,i*45) * Vector2.up) * (ring*radius);
-                        if ((enclosed && !bounds.Contains(pos)) || Physics2D.OverlapCircle(pos,radius,ground)) continue;
+                        Vector2 pos = origin + (Vector2)(Quaternion.Euler(0,0,i*45) * Vector2.up) * (ring*radius);
+                        if ((enclosed && !Fits(bounds,pos,radius)) || Physics2D.OverlapCircle(pos,radius,ground)) continue;
                         origin = pos; found = true; break;
                     }
+                if (!found)
+                {
+                    run.AddGold(amount);
+                    return;
+                }
             }
             int count = Mathf.Min(3,amount);
+            float offset = (float)drops.NextDouble();
             for (int i = 0; i < count; i++)
             {
                 var coin = Instantiate(table.pickup,origin,Quaternion.identity);
-                coin.Launch(run,amount/count + (i < amount%count ? 1 : 0), (float)drops.NextDouble(),bounds);
+                coin.Launch(run,amount/count + (i < amount%count ? 1 : 0), (i + offset) / count,bounds);
             }
         }
+
+        public static bool Fits(Rect bounds, Vector2 center, float radius) =>
+            center.x >= bounds.xMin + radius && center.x <= bounds.xMax - radius &&
+            center.y >= bounds.yMin + radius && center.y <= bounds.yMax - radius;
     }
 }
