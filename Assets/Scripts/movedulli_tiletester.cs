@@ -243,6 +243,14 @@ public class PlayerController2D : MonoBehaviour
         rb.linearVelocity = right * sideSpeed + up * upSpeed;
     }
 
+    public void ResetPortalMotion()
+    {
+        dashRemaining = 0f;
+        jumpBufferTimer = coyoteTimer = knockbackLockedUntil = 0f;
+        awaitingGroundSeparation = false;
+        airJumpAvailable = true;
+    }
+
     private bool TryStartDash()
     {
         if (IsDashing || Time.time < nextDashTime) return false;

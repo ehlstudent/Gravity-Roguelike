@@ -84,14 +84,18 @@ public class EnemySpawner : MonoBehaviour
         foreach (EnemySpawnEntry configuration in enemies)
         {
             if (configuration == null || configuration.prefab == null || configuration.count <= 0) continue;
-            // Planning never instantiates enemies. Only the chosen cell changes between draws.
+
             var candidates = cells.FindAll(cell => configuration.prefab.CanSpawnAt(grid, cell)
                 && BodyFits(configuration.prefab, cell));
+            var spaced = candidates.FindAll(cell => !plan.Exists(other =>
+                (other.cell - cell).sqrMagnitude <= 2));
             for (int i = 0; i < configuration.count && candidates.Count > 0; i++)
             {
-                int index = random.Next(candidates.Count);
-                Vector2Int chosen = candidates[index];
-                candidates.RemoveAt(index);
+                // Prefer a free cell between opponents, but keep the quota feasible in tight rooms.
+                var pool = spaced.Count > 0 ? spaced : candidates;
+                Vector2Int chosen = pool[random.Next(pool.Count)];
+                candidates.Remove(chosen);
+                spaced.RemoveAll(cell => (cell - chosen).sqrMagnitude <= 2);
                 cells.Remove(chosen);
                 plan.Add((configuration.prefab, chosen));
             }

@@ -32,6 +32,7 @@ namespace GravityRoguelike.World
         [SerializeField] private VoidBatBoss bossPrefab;
         private VoidBatBoss boss;
         private Portal returnPortal;
+        private CameraFollow2D roomCamera;
         public Portal ReturnPortal => returnPortal;
         public bool CanReturn => playing && CurrentRoomIndex > 0 && !LevelComplete && returnPortal.CanEnter(player);
         public VoidBatBoss Boss => boss;
@@ -350,7 +351,9 @@ namespace GravityRoguelike.World
                             continue;
                         }
                         choices[i] = option;
-                        exclusions.Add(SpawnBounds(PlayerFootprint, option.Spawn));
+                        var landing = SpawnBounds(PlayerFootprint, option.Spawn);
+                        if (!merchant) landing.Expand(new Vector3(2f, 1f, 0f));
+                        exclusions.Add(landing);
                         foreach (var pos in option.Exits)
                             exclusions.Add(SpawnBounds(ExitBox(depth), pos));
                         break;
@@ -368,12 +371,17 @@ namespace GravityRoguelike.World
                     Vector2 floor = map.CellToWorld((Vector3Int)room.LocalToWorld(
                         new Vector2Int(room.Width / 2, option.Leg.Start.Value.y)));
                     option.Stall = MerchantStall.Create(transform, floor, merchantPool);
-                    exclusions.Add(new Bounds(floor + Vector2.up * 2, new Vector3(12, 5, 1)));
+                    var shopBounds = MerchantRoomTemplate.Bounds(room);
+                    Vector3 min = map.CellToWorld((Vector3Int)room.LocalToWorld(shopBounds.min + Vector2Int.one));
+                    Vector3 max = map.CellToWorld((Vector3Int)room.LocalToWorld(shopBounds.max - Vector2Int.one));
+                    exclusions.Add(new Bounds((min + max) * .5f, max - min));
                 }
                 else if (itemSpawner != null)
                 {
-                    itemSpawner.SpawnInRoom(room, option.Leg.Start.Value, option.Leg.Goal.Value,
+                    var loot = itemSpawner.SpawnInRoom(room, option.Leg.Start.Value, option.Leg.Goal.Value,
                         unchecked(candidate * 31 + room.Seed), cell => clearance.Center(room, cell), option.Leg.RestingCosts);
+                    foreach (var item in loot)
+                        exclusions.Add(new Bounds(clearance.Center(room, item.Cell), Vector3.one));
                 }
             }
             if (roomVisuals != null) roomVisuals.SetDecorationExclusions(exclusions.ToArray());
@@ -486,6 +494,8 @@ namespace GravityRoguelike.World
             boundHealth = player.GetComponent<GravityRoguelike.Combat.Health>();
             if (boundHealth != null) boundHealth.Died += EndRun;
             run.Reset();
+            var mainCamera = Camera.main;
+            roomCamera = mainCamera != null ? mainCamera.GetComponent<CameraFollow2D>() : null;
             playing = true;
             EnterRoom(options[0][0]);
         }
@@ -539,6 +549,17 @@ namespace GravityRoguelike.World
             }
             room.Visited = true;
             UpdateRoomExit();
+
+            if (roomCamera == null) return;
+            RectInt cells = room.Room.Bounds;
+            if (IsMerchantRoom)
+            {
+                cells = MerchantRoomTemplate.Bounds(room.Room);
+                cells.position += room.Room.Bounds.min;
+            }
+            Vector2 min = map.CellToWorld((Vector3Int)cells.min);
+            Vector2 max = map.CellToWorld((Vector3Int)cells.max);
+            roomCamera.FrameRoom(new Rect(min, max - min), depth > 0);
         }
 
         private void UpdateRoomExit()
@@ -577,6 +598,7 @@ namespace GravityRoguelike.World
         {
             if (enemyGrid != null) enemyGrid.ActiveRoom = null;
             if (roomVisuals != null) roomVisuals.SetVisibleRoom(null);
+            if (roomCamera != null) roomCamera.ClearRoom();
             foreach (var row in options)
             {
                 if (row == null) continue;
@@ -662,10 +684,18 @@ namespace GravityRoguelike.World
 
         private void OnDestroy()
         {
-            if (current != null)
-                foreach (var enemy in tracked)
-                    if (enemy != null) enemy.Died -= OnRoomEnemyDied;
-            if (boss != null) boss.Died -= OnBossDied;
+            if (roomCamera != null) roomCamera.ClearRoom();
+            foreach (var row in options)
+            {
+                if (row == null) continue;
+                foreach (var room in row)
+                {
+                    if (room == null) continue;
+                    foreach (var enemy in room.Survivors)
+                        if (enemy != null) enemy.Died -= OnRoomEnemyDied;
+                    if (room.Boss != null) room.Boss.Died -= OnBossDied;
+                }
+            }
             ResetEconomy();
         }
 
