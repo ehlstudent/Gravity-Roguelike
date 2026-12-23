@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ea19d94a7e955f46bb1bddfc6c6fdd33, type: 3}
+  m_Name: Market Gate
+  m_EditorClassIdentifier: Assembly-CSharp::GravityRoguelike.World.Visuals.PortalTypeDefinition
+  surface: {fileID: 2100000, guid: 576f325ccd045bbfa5bf80874fd6abb2, type: 2}
+  primary: {r: 0.94, g: 0.65, b: 0.22, a: 1}
+  secondary: {r: 0.57, g: 0.28, b: 0.1, a: 1}
+  rim: {r: 1, g: 0.81, b: 0.45, a: 1}
+  fracture: 0.025
+  lightRadius: 1.65
+  lightIntensity: 0.23
+  reactionTime: 0.76
+  gravityBias: 0.019
+  moteCount: 5
+  smokeCount: 0
+  orbitingRunes: 0
+  fogLayers: 0
+  fogCap: 0
+  fogRadiusInWidths: 2.2
+  fogAlpha: 0.045

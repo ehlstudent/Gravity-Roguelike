@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ea19d94a7e955f46bb1bddfc6c6fdd33, type: 3}
+  m_Name: Boss Gate
+  m_EditorClassIdentifier: Assembly-CSharp::GravityRoguelike.World.Visuals.PortalTypeDefinition
+  surface: {fileID: 2100000, guid: 397770a0275652a28490f8c48c8bd1d2, type: 2}
+  primary: {r: 0.39, g: 0.26, b: 0.56, a: 1}
+  secondary: {r: 0.35, g: 0.15, b: 0.21, a: 1}
+  rim: {r: 0.62, g: 0.54, b: 0.73, a: 1}
+  fracture: 0.96
+  lightRadius: 2.25
+  lightIntensity: 0.27
+  reactionTime: 0.74
+  gravityBias: 0.064
+  moteCount: 8
+  smokeCount: 0
+  orbitingRunes: 3
+  fogLayers: 3
+  fogCap: 32
+  fogRadiusInWidths: 2.2
+  fogAlpha: 0.16
