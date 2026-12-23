@@ -20,6 +20,138 @@ namespace GravityRoguelike.Tests
 {
     public class MerchantRunTest
     {
+        private static IEnumerator TakePortal(ProceduralGameplayDemo demo, RunEconomy run, bool visitBoss = false)
+        {
+            int depth = demo.CurrentRoomIndex;
+            foreach (var enemy in Object.FindObjectsByType<Enemy>())
+            {
+                if (!demo.IsCurrentBossRoom && demo.RemainingRoomKills > 0)
+                    Assert.AreEqual(0, demo.ChoiceCount, "Combat exits opened before the quota.");
+                enemy.GetComponent<Health>().TakeDamage(10000);
+            }
+            Assert.That(demo.ChoiceCount, Is.InRange(2, 3));
+            int choice = 0;
+            for (int i = 0; i < demo.ChoiceCount; i++)
+            {
+                var type = demo.Choice(i).Destination;
+                if (run.InMerchant && !visitBoss && type == EncounterType.Merchant) continue;
+                if (type == EncounterType.Merchant || (visitBoss && type == EncounterType.Boss))
+                {
+                    choice = i;
+                    break;
+                }
+                if (type == EncounterType.Hard || (run.InMerchant && type == EncounterType.Normal)) choice = i;
+            }
+            var destination = demo.Choice(choice).Destination;
+            var keyboard = Keyboard.current ?? InputSystem.AddDevice<Keyboard>();
+            run.PlayerBody.position = demo.Choice(choice).transform.position;
+            run.PlayerBody.linearVelocity = Vector2.zero;
+            for (int i = 0; i < 60 && !demo.CanChoose(choice); i++) yield return null;
+            Assert.IsTrue(demo.CanChoose(choice));
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
+            yield return null;
+            Assert.AreEqual(depth, demo.CurrentRoomIndex, "W must not trigger a portal.");
+            var portalKey = keyboard.FindKeyOnCurrentKeyboardLayout("y") ?? keyboard.yKey;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(portalKey.keyCode));
+            yield return null;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            for (int i = 0; i < 60 && run.Room == depth; i++) yield return null;
+            Assert.AreEqual(depth + 1, run.Room);
+            Assert.AreEqual(destination == EncounterType.Boss, demo.IsCurrentBossRoom);
+            Assert.AreEqual(destination == EncounterType.Merchant, demo.IsMerchantRoom);
+            Assert.AreEqual(destination == EncounterType.Hard, demo.IsHardRoom);
+        }
+
+        private static IEnumerator UsePortal(ProceduralGameplayDemo demo, Portal portal, int expectedDepth)
+        {
+            var run = RunEconomy.Current;
+            float deadline = Time.realtimeSinceStartup + 10;
+            // Killing blows briefly freeze gameplay. Wait before attempting interaction.
+            while (Time.timeScale <= 0f && Time.realtimeSinceStartup < deadline) yield return null;
+            run.PlayerBody.position = portal.transform.position;
+            run.PlayerBody.linearVelocity = Vector2.zero;
+            Physics2D.SyncTransforms();
+            while (!portal.CanEnter(run.Player) && Time.realtimeSinceStartup < deadline) yield return null;
+            Assert.IsTrue(portal.CanEnter(run.Player),
+                $"Room {demo.CurrentRoomIndex}, {portal.name} at {portal.transform.position}, player at {run.PlayerBody.position}");
+            Assert.IsTrue(demo.TryUsePortal(), $"Room {demo.CurrentRoomIndex}, scale {Time.timeScale}, blocked {FrontEndMenu.BlocksGameplay}");
+            Assert.AreEqual(expectedDepth, demo.CurrentRoomIndex);
+        }
+
+        [UnityTest]
+        public IEnumerator ReturnThroughArrivalPortalPreservesFight()
+        {
+            if (!Application.isPlaying) EditorSceneManager.OpenScene("Assets/Scenes/ProceduralGameplayDemo.unity");
+            yield return new EnterPlayMode();
+            var demo = Object.FindAnyObjectByType<ProceduralGameplayDemo>();
+            bool background = Application.runInBackground;
+            Application.runInBackground = true;
+            try
+            {
+                yield return CheckReturn(demo);
+            }
+            finally { Application.runInBackground = background; }
+            yield return new ExitPlayMode();
+        }
+
+        private static IEnumerator CheckReturn(ProceduralGameplayDemo demo)
+        {
+            float deadline = Time.realtimeSinceStartup + 45;
+            while (RunEconomy.Current?.Player == null && Time.realtimeSinceStartup < deadline) yield return null;
+            Assert.NotNull(RunEconomy.Current?.Player);
+            var first = demo.CurrentRoom;
+            foreach (var enemy in Object.FindObjectsByType<Enemy>())
+                enemy.GetComponent<Health>().TakeDamage(10000);
+            int choice = Enumerable.Range(0, demo.ChoiceCount).First(i =>
+                demo.Choice(i).Destination == EncounterType.Normal || demo.Choice(i).Destination == EncounterType.Hard);
+            yield return UsePortal(demo, demo.Choice(choice), 1);
+            var second = demo.CurrentRoom;
+            var enemies = Object.FindObjectsByType<Enemy>();
+            enemies[0].GetComponent<Health>().TakeDamage(10000);
+            var survivor = enemies[1].GetComponent<Health>();
+            if (survivor.CurrentHealth > 1) survivor.TakeDamage(1);
+            int hp = survivor.CurrentHealth, remaining = demo.RemainingRoomKills;
+            Assert.IsTrue(demo.CurrentExitLocked);
+            yield return UsePortal(demo, demo.ReturnPortal, 0);
+            Assert.AreSame(first, demo.CurrentRoom);
+            Assert.IsFalse(demo.CurrentExitLocked);
+            Assert.IsFalse(demo.ReturnPortal.isActiveAndEnabled);
+            yield return UsePortal(demo, demo.Choice(choice), 1);
+            Assert.AreSame(second, demo.CurrentRoom);
+            Assert.AreEqual(remaining, demo.RemainingRoomKills);
+            Assert.IsTrue(survivor.isActiveAndEnabled);
+            Assert.AreEqual(hp, survivor.CurrentHealth);
+        }
+
+        [UnityTest]
+        public IEnumerator CompleteBranchingRun()
+        {
+            if (!Application.isPlaying) EditorSceneManager.OpenScene("Assets/Scenes/ProceduralGameplayDemo.unity");
+            yield return new EnterPlayMode();
+            var demo = Object.FindAnyObjectByType<ProceduralGameplayDemo>();
+            for (int i = 0; i < 150 && RunEconomy.Current?.Player == null; i++) yield return null;
+            var run = RunEconomy.Current;
+            Assert.NotNull(run?.Player);
+            var rooms = new HashSet<int>();
+            for (int i = 0; i < PortalRun.RoomCount; i++)
+            {
+                Assert.AreEqual(i, demo.CurrentRoomIndex);
+                Assert.IsTrue(rooms.Add(demo.CurrentRoom.Id));
+                Assert.AreEqual(!demo.IsMerchantRoom, demo.CurrentExitLocked);
+                if (i < PortalRun.RoomCount - 1) yield return TakePortal(demo, run, true);
+            }
+            Assert.AreEqual(3, demo.BossPortalsOffered);
+            Assert.AreEqual(3, demo.MerchantPortalsOffered);
+            Assert.AreEqual(0, demo.ChoiceCount);
+            foreach (var enemy in Object.FindObjectsByType<Enemy>())
+                enemy.GetComponent<Health>().TakeDamage(10000);
+            Assert.IsFalse(demo.CurrentExitLocked);
+            run.PlayerBody.position = demo.CurrentExitPosition;
+            for (int i = 0; i < 60 && !demo.LevelComplete; i++) yield return null;
+            Assert.IsTrue(demo.LevelComplete);
+            yield return new ExitPlayMode();
+        }
+
         [UnityTest]
         public IEnumerator ShopReceivesPointerClicksAfterSelectingEachClass()
         {
@@ -50,17 +182,7 @@ namespace GravityRoguelike.Tests
                     Assert.IsInstanceOf<UnityEngine.InputSystem.UI.InputSystemUIInputModule>(events.currentInputModule);
 
                     var run = RunEconomy.Current;
-                    while (!run.InMerchant)
-                    {
-                        var exit = Object.FindObjectsByType<Portal>().First(p => !p.Used &&
-                            Vector2.Distance(p.transform.position, demo.CurrentExitPosition) < .1f);
-                        int room = run.Room;
-                        exit.SetLocked(false);
-                        run.PlayerBody.position = exit.transform.position;
-                        run.PlayerBody.linearVelocity = Vector2.zero;
-                        while (run.Room == room && Time.realtimeSinceStartup < deadline) yield return null;
-                        Assert.Greater(run.Room, room);
-                    }
+                    while (!run.InMerchant) yield return TakePortal(demo, run);
                     run.PlayerBody.position = demo.CurrentStall.transform.position + Vector3.up;
                     run.AddGold(100);
                     var shop = Object.FindAnyObjectByType<MerchantShopUI>();
@@ -164,15 +286,7 @@ namespace GravityRoguelike.Tests
             Assert.AreEqual(before+run.Pool.debugGold,run.Gold);
 
             // Stage a single trade without fighting the entire run. Traverse the actual portals.
-            while (!run.InMerchant)
-            {
-                var exit=Object.FindObjectsByType<Portal>()
-                    .First(p=>!p.Used && Vector2.Distance(p.transform.position,demo.CurrentExitPosition)<.1f);
-                exit.SetLocked(false); int room=run.Room;
-                rb.position=exit.transform.position; rb.linearVelocity=Vector2.zero;
-                for(int i=0;i<100 && run.Room==room;i++) yield return null;
-                Assert.Greater(run.Room,room,"Portal did not deliver the player to the next room.");
-            }
+            while (!run.InMerchant) yield return TakePortal(demo, run);
             run.PlayerHealth.Heal(Health.MaxHealthCap);
             var atStall=demo.CurrentStall.transform.position+Vector3.up;
             player.transform.position=atStall;
@@ -209,11 +323,7 @@ namespace GravityRoguelike.Tests
             Assert.AreEqual(boost.effect.amount,run.Value(boost.effect.stat),.001f);
             Assert.AreEqual(run.PlayerHealth.MaxHealth,run.PlayerHealth.CurrentHealth);
             shop.CloseNow();
-            var shopExit=Object.FindObjectsByType<Portal>()
-                .First(p=>!p.Used && Vector2.Distance(p.transform.position,demo.CurrentExitPosition)<.1f);
-            Assert.IsFalse(shopExit.Locked);
-            rb.position=shopExit.transform.position;
-            for (int i=0;i<100 && run.InMerchant;i++) yield return null;
+            yield return TakePortal(demo, run);
             Assert.IsFalse(run.InMerchant);
             yield return demo.GenerateMap();
             Assert.NotNull(RunEconomy.Current?.Player);

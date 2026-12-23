@@ -76,8 +76,25 @@ public class BatEnemy : Enemy
 
     private void OnEnable()
     {
+        if (state == State.Dead) return;
         GravityRotator.GravityChanged += OnGravityChanged;
-        AlignWithGravity(Vector2Int.RoundToInt(Physics2D.gravity.normalized));
+        Vector2Int down = Vector2Int.RoundToInt(Physics2D.gravity.normalized);
+        AlignWithGravity(down);
+        // The first enable precedes Init. On return the room may have rotated
+        // while the bat was unsubscribed from GravityChanged.
+        if (roomGrid != null)
+        {
+            previousPosition = rb.position;
+            bool hanging = state == State.Sleep && down != Vector2Int.zero &&
+                roomGrid.IsSolid(roomGrid.WorldToCell(rb.position) - down);
+            if (!hanging && state != State.Flying)
+            {
+                if (state == State.Attack) nextAttackAt = Time.time + attackCooldown;
+                SetState(State.Flying);
+                animator.Play("Base Layer.Flying", 0, 0f);
+                return;
+            }
+        }
         UpdateMovement();
     }
 
