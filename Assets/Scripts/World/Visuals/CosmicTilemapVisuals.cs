@@ -36,6 +36,10 @@ namespace GravityRoguelike.World.Visuals
             { Vector3Int.up, Vector3Int.down, Vector3Int.left, Vector3Int.right };
 
         public float RockFillProbability => rockFillProbability;
+        // Read by AtmosphereDirector to tint the visible room with its RoomTheme.
+        public Tilemap Walls => walls;
+        public Tilemap Background => background;
+        public Tilemap EmbeddedStones => embeddedStones;
 
         public void SetDecorationSeed(int seed)
         {
