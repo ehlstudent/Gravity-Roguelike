@@ -29,6 +29,8 @@ public class BatEnemy : Enemy
     // Values correspond to the Bat Animator's State parameter.
     private enum State { Sleep, Awake, Flying, Attack, Hurt, Dead }
     private State state;
+    /// <summary>True while the bat hangs asleep; the lighting shows it as a faint silhouette then.</summary>
+    public bool IsHanging => state == State.Sleep;
     private EnemyChase chase;
     private Animator animator;
     private SpriteRenderer sprite;
