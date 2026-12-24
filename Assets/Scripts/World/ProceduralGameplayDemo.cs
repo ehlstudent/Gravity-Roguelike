@@ -86,6 +86,7 @@ namespace GravityRoguelike.World
 
         [Header("Fractured rooms")]
         [SerializeField] private bool fracturedGravity;
+        [SerializeField] private bool eventHorizonFinalRoom;
         [SerializeField] private FractureSettings fracture = new FractureSettings();
         [SerializeField] private Material sectionFlowMaterial;
         private readonly Dictionary<int, RoomGravityField> fields = new Dictionary<int, RoomGravityField>();
@@ -205,6 +206,7 @@ namespace GravityRoguelike.World
         public bool CurrentExitLocked => CurrentRoomIndex == RoomCount - 1 ? goal.Locked : ChoiceCount == 0;
         public Vector3 CurrentExitPosition => current.Exits[0];
         public Vector3 PlayerPosition => player.transform.position;
+        public float PlayerRoomDepth01 => player != null && player.isActiveAndEnabled ? player.RoomDepth01 : 0f;
         public RoomData CurrentRoom => current?.Room;
 
         /// <summary>Converts the room's grid bounds to a world-space centre, including Grid scale.</summary>
@@ -503,6 +505,7 @@ namespace GravityRoguelike.World
             if (fracturedGravity)
             {
                 if (!fields.TryGetValue(room.Id, out var field)) return null;
+                field.ConfigureHorizon(eventHorizonFinalRoom && depth == RoomCount-1);
                 field.SetInitialDirections(InitialField(room, depth));
                 // Finds the start and all `count` exits at once; every exit route is replayed physically.
                 leg = SectionRouteSearch.Find(room, field, box, marker, clearance, replay, MinRequiredGravityRotations,
@@ -628,6 +631,8 @@ namespace GravityRoguelike.World
             goal.gameObject.SetActive(final);
             if (final)
             {
+                if (fields.TryGetValue(room.Room.Id,out var horizon) && horizon.IsHorizon)
+                    horizon.SetInitialDirections(horizon.ConvergingConfiguration);
                 goal.transform.position = room.Exits[0];
                 goal.ResetGoal();
             }

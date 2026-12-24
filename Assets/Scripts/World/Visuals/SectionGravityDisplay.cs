@@ -125,6 +125,11 @@ namespace GravityRoguelike.World.Visuals
                 c.a = Mathf.Clamp(settings.tintAlpha + (Reduced ? 0f : flash[i] * .06f),0,.07f);
                 Quad(i, r.min, new Vector2(r.xMin,r.yMax), r.max, new Vector2(r.xMax,r.yMin), c);
                 float target = ShowcaseRouteClearance.Angle(section.Direction);
+                if (field.IsHorizon && !Reduced)
+                {
+                    float baseline = ShowcaseRouteClearance.Angle(RoomGravityField.DirectionAt(field.ConvergingConfiguration,i));
+                    target = Mathf.LerpAngle(target,baseline,Mathf.SmoothStep(0,1,field.ReturnPreview(i)));
+                }
                 angles[i] = Mathf.MoveTowardsAngle(angles[i], target, 540 * Time.deltaTime);
                 Vector2 d = Quaternion.Euler(0,0,angles[i]) * Vector2.down;
                 Vector2 side = new Vector2(-d.y, d.x);
@@ -136,7 +141,10 @@ namespace GravityRoguelike.World.Visuals
                     float ratio = field.Strength(center) / Mathf.Max(.01f,settings.minStrength);
                     float chargeSpeed = i == charging ? 1f - rotator.ChargeProgress : 1f;
                     travel[n] += Time.deltaTime * Mathf.Min(.6f * ratio,1.2f) * (Reduced ? .35f : 1f) * chargeSpeed;
-                    Vector2 p = center + d * travel[n];
+                    Vector2 drift = d;
+                    if (field.IsHorizon && section.Direction == RoomGravityField.DirectionAt(field.ConvergingConfiguration,i))
+                        drift = Vector2.Lerp(d,(field.Bounds.center-center).normalized,.32f).normalized;
+                    Vector2 p = center + drift * travel[n];
                     p = r.min + new Vector2(.35f + Mathf.Repeat(p.x-r.xMin,r.width-.7f),
                         .35f + Mathf.Repeat(p.y-r.yMin,r.height-.7f));
                     c.a = Reduced && j % 4 != 0 ? 0f : Mathf.Clamp(settings.flowAlpha * (ratio + .5f) * .55f,0,.16f);

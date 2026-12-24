@@ -41,6 +41,32 @@ namespace GravityRoguelike.World.Visuals
         [Range(0, 1), SerializeField] private float discOpacity = 0.8f;
         [SerializeField] private Renderer haloRenderer;
         [SerializeField] private SpriteRenderer discRenderer;
+        [Header("Run progression")]
+        [Min(.05f), SerializeField] private float minScale = .44f, maxScale = 1.28f;
+        [SerializeField] private AnimationCurve growth = new AnimationCurve(new Keyframe(0,0,0,0),new Keyframe(1,1,2,2));
+        [Min(.01f), SerializeField] private float maxGrowthPerSecond = .23f;
+        [SerializeField] private Color coldDisc = new Color(.52f,.68f,1);
+        [SerializeField] private Color horizonDisc = new Color(1,.27f,.10f);
+        [SerializeField] private AnimationCurve heat = AnimationCurve.Linear(0,0,1,1);
+        [SerializeField] private Vector2 spinRates = new Vector2(.15f,.75f);
+        [Range(0,.05f), SerializeField] private float lensing = .025f;
+        [Header("Optional projectile pull")]
+        [SerializeField] private bool blackHolePullEnabled;
+        [Min(0), SerializeField] private float pullAcceleration = .65f;
+        [Range(0,.2f), SerializeField] private float maxPullFraction = .08f;
+        private BlackHoleProgress progress;
+        private BlackHoleDebris debris;
+        private MaterialPropertyBlock discProperties;
+        private float sizeFactor, phase;
+        private static BlackHoleBackdrop pullSource;
+
+        internal static Vector2 ProjectilePull(float sectionAcceleration)
+        {
+            if (pullSource == null || pullSource.viewCamera == null) return Vector2.zero;
+            Vector2 direction = pullSource.blackHole.position - pullSource.viewCamera.transform.position;
+            return direction.normalized * Mathf.Min(pullSource.pullAcceleration, sectionAcceleration * pullSource.maxPullFraction);
+        }
+        internal static bool HasProjectilePull => pullSource != null;
 
         private Vector2 offset;
         private Vector2 offsetVelocity;
@@ -52,8 +78,16 @@ namespace GravityRoguelike.World.Visuals
         {
             positioned = false;
             appearanceDirty = true;
+            progress = GetComponent<BlackHoleProgress>();
+            debris = GetComponent<BlackHoleDebris>();
+            sizeFactor = progress != null ? Mathf.Lerp(minScale,maxScale,growth.Evaluate(progress.Proximity01)) : 1f;
         }
 
+        private void OnDisable()
+        {
+            if (pullSource == this) pullSource = null;
+            if (debris != null) debris.Hide();
+        }
         private void OnValidate() => appearanceDirty = true;
 
         private void ApplyAppearance()
@@ -62,12 +96,15 @@ namespace GravityRoguelike.World.Visuals
             {
                 if (haloProperties == null) haloProperties = new MaterialPropertyBlock();
                 haloRenderer.GetPropertyBlock(haloProperties);
-                haloProperties.SetFloat("_GlowIntensity", glowIntensity);
-                haloProperties.SetFloat("_HaloAlpha", haloAlpha);
+                haloProperties.SetFloat("_GlowIntensity", Mathf.Min(.75f,glowIntensity));
+                haloProperties.SetFloat("_HaloAlpha", Mathf.Min(.3f,haloAlpha));
                 haloRenderer.SetPropertyBlock(haloProperties);
             }
             if (discRenderer != null)
-                discRenderer.color = new Color(discBrightness, discBrightness, discBrightness, discOpacity);
+                discRenderer.color = Color.white * new Color(Mathf.Min(.65f,discBrightness),Mathf.Min(.65f,discBrightness),
+                    Mathf.Min(.65f,discBrightness),Mathf.Min(.8f,discOpacity));
+            if (Application.isPlaying && blackHolePullEnabled) pullSource = this;
+            else if (pullSource == this) pullSource = null;
             appearanceDirty = false;
         }
 
@@ -77,6 +114,28 @@ namespace GravityRoguelike.World.Visuals
             if (viewCamera == null) viewCamera = Camera.main;
             if (viewCamera == null || sky == null || blackHole == null) return;
 
+            bool reduced = GravityRotator.Instance != null && GravityRotator.Instance.ReduceMotion;
+            float dt = Application.isPlaying ? Time.deltaTime : 0f;
+            if (progress != null) progress.Sample(generatedRun, reduced, dt);
+            float proximity = progress != null ? progress.Proximity01 : 0f;
+            float targetSize = Mathf.Lerp(minScale, Mathf.Max(minScale,maxScale), growth.Evaluate(proximity));
+            if (progress != null) sizeFactor = Mathf.MoveTowards(sizeFactor,targetSize,maxGrowthPerSecond*dt);
+            if (discRenderer != null)
+            {
+                if (placement == Placement.FixedInWorld) phase = 0f;
+                else if (!reduced) phase = Mathf.Repeat(phase + dt * Mathf.Lerp(spinRates.x,spinRates.y,proximity), 2*Mathf.PI);
+                discProperties ??= new MaterialPropertyBlock();
+                discProperties.SetFloat("_Depth", proximity);
+                discProperties.SetFloat("_Phase", phase);
+                discProperties.SetFloat("_Lensing", lensing);
+                discProperties.SetColor("_DiscTint", Color.Lerp(coldDisc,horizonDisc,heat.Evaluate(proximity)));
+                discRenderer.SetPropertyBlock(discProperties);
+            }
+            if (haloRenderer != null)
+            {
+                haloProperties.SetFloat("_ShimmerSpeed",reduced ? 0f : .25f);
+                haloRenderer.SetPropertyBlock(haloProperties);
+            }
             Transform cameraTransform = viewCamera.transform;
             float distance = Mathf.Clamp(cameraDistance, viewCamera.nearClipPlane + 0.1f,
                 Mathf.Max(viewCamera.nearClipPlane + 0.1f, viewCamera.farClipPlane - 0.1f));
@@ -96,8 +155,9 @@ namespace GravityRoguelike.World.Visuals
             Vector3 worldOffset = desired;
             desired = new Vector2(Vector3.Dot(worldOffset, cameraTransform.right),
                 Vector3.Dot(worldOffset, cameraTransform.up));
-            float limitX = Mathf.Min(Mathf.Abs(maximumOffset.x), halfWidth * 0.3f);
-            float limitY = Mathf.Min(Mathf.Abs(maximumOffset.y), halfHeight * 0.22f);
+            desired *= sizeFactor;
+            float limitX = Mathf.Min(Mathf.Abs(maximumOffset.x)*sizeFactor, halfWidth * 0.3f);
+            float limitY = Mathf.Min(Mathf.Abs(maximumOffset.y)*sizeFactor, halfHeight * 0.22f);
             desired.x = Mathf.Clamp(desired.x, -limitX, limitX);
             desired.y = Mathf.Clamp(desired.y, -limitY, limitY);
 
@@ -108,14 +168,14 @@ namespace GravityRoguelike.World.Visuals
             // Clamp after smoothing too, including when the viewport or camera size changes.
             offset.x = Mathf.Clamp(offset.x, -limitX, limitX);
             offset.y = Mathf.Clamp(offset.y, -limitY, limitY);
-            positioned = true;
             transform.SetPositionAndRotation(cameraTransform.position + cameraTransform.forward * distance,
                 cameraTransform.rotation);
             transform.localScale = Vector3.one;
             // Tiled sky is deliberately oversized; camera travel cannot uncover its edges.
-            sky.size = new Vector2(halfWidth * 2.2f, halfHeight * 2.2f);
+            float diagonal = 2f * new Vector2(halfWidth,halfHeight).magnitude;
+            sky.size = Vector2.one * (diagonal * 1.1f + 2.6f * new Vector2(limitX,limitY).magnitude);
             // Supplied artwork is 96 px at 16 PPU, i.e. six units high.
-            blackHole.localScale = Vector3.one * (halfHeight * 2f * blackHoleViewHeight / 6f);
+            blackHole.localScale = Vector3.one * (halfHeight * 2f * blackHoleViewHeight * sizeFactor / 6f);
             if (placement == Placement.FixedInWorld)
             {
                 // Same depth as the rest of the backdrop, but at a fixed world spot and upright in the world:
@@ -135,6 +195,9 @@ namespace GravityRoguelike.World.Visuals
                 farClouds.localPosition = new Vector3(cloudOffset.x, cloudOffset.y, 0);
                 farClouds.localScale = new Vector3(halfWidth, halfHeight, 1);
             }
+            positioned = true;
+            if (debris != null && Application.isPlaying)
+                debris.Draw(viewCamera,sky,blackHole.localPosition,halfWidth,halfHeight,proximity,reduced,dt);
         }
     }
 }
