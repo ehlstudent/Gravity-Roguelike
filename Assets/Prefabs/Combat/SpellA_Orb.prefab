@@ -196,6 +196,7 @@ GameObject:
   - component: {fileID: 7643471047761392457}
   - component: {fileID: 5453430789611276146}
   - component: {fileID: 3429355805519539439}
+  - component: {fileID: 785243105000001}
   m_Layer: 0
   m_Name: SpellA_Orb
   m_TagString: Untagged
@@ -307,8 +308,53 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::GravityRoguelike.Combat.ArrowProjectile
   speed: 12
   damage: 1
-  lifetime: 3
-  viewportMargin: 0
   collisionLayers:
     serializedVersion: 2
     m_Bits: 4294967295
+--- !u!114 &785243105000001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5652886642990919671}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fbf7ea0eabd64fee919ca93808709657, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::GravityRoguelike.Combat.ProjectileMotion
+  decayDistance: 30
+  minLaunchFactor: 0.1
+  decayCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 1
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  gravityInfluence: 0.16
+  terminalSpeed: 18
+  rotationSpeed: 720
+  maxLifetime: 5.5
+  maxDistance: 85
+  roomMargin: 10
+  maxDistanceFromPlayer: 120
+  maxPerOwner: 48
+  showGizmos: 0

@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using GravityRoguelike.World;
 using GravityRoguelike.Combat;
 
 // Rigidbody2D for knockback, Health for the numbers (both added automatically if missing)
@@ -14,6 +15,7 @@ public abstract class Enemy : MonoBehaviour
     [SerializeField] protected float stunDuration = 0.25f;   // seconds the AI pauses after a hit
 
     protected Health health;       // the shared health pool (also read by the sword)
+    protected GravityBody localGravity;
     protected Rigidbody2D rb;      // cached for knockback
     private float stunnedUntil;    // Time.time until which this enemy is stunned
     protected RoomGrid roomGrid;   // the level grid, injected by whoever spawns us
@@ -44,6 +46,7 @@ public abstract class Enemy : MonoBehaviour
     protected virtual void Awake()
     {
         rb = GetComponent<Rigidbody2D>();
+        localGravity = GravityBody.Attach(rb);
         health = GetComponent<Health>();
         if (GetComponent<GravityRoguelike.UI.EnemyHealthBar>() == null)
             gameObject.AddComponent<GravityRoguelike.UI.EnemyHealthBar>();
@@ -81,7 +84,7 @@ public abstract class Enemy : MonoBehaviour
 
         Vector2 direction = ((Vector2)transform.position - info.sourcePosition).normalized;
         rb.linearVelocity = Vector2.zero;   // cancel motion so the push is consistent
-        rb.AddForce(direction * info.knockbackForce, ForceMode2D.Impulse);
+        rb.AddForce(direction * (info.knockbackForce * localGravity.KnockbackFactor), ForceMode2D.Impulse);
     }
 
     // Hook for subclasses (wake up, flash, sound). Empty by default

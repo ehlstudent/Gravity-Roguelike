@@ -97,6 +97,8 @@ public class Portal : MonoBehaviour
     public void Travel(PlayerController2D player, float arrivalAngle = 0f)
     {
         isLoading = true;
+        // Projectiles left in the old room would otherwise keep flying there.
+        GravityRoguelike.Combat.ProjectileMotion.ClearRoom(gameObject.scene, player.transform.position);
         var body = player.GetComponent<Rigidbody2D>();
         var gravity = GravityRotator.Instance;
 

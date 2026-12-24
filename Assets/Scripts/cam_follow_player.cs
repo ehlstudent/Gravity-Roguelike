@@ -1,4 +1,5 @@
 using UnityEngine;
+using GravityRoguelike.World;
 
 public class CameraFollow2D : MonoBehaviour
 {
@@ -11,6 +12,16 @@ public class CameraFollow2D : MonoBehaviour
     [SerializeField] private float rotationSmoothTime = 0.15f; // how long the room turn takes, roughly
 
     private Vector3 velocity;
+    private GravityBody followedBody;
+
+    private float TargetAngle()
+    {
+        if (target != null && followedBody == null) target.TryGetComponent(out followedBody);
+        if (followedBody != null && followedBody.Field != null)
+            return Vector2.SignedAngle(Vector2.down, followedBody.Down);
+        return GravityRotator.Instance != null ? GravityRotator.Instance.GravityAngle : 0f;
+    }
+
     private float angleVelocity;
     private Camera view;
     private Rect? room;
@@ -64,11 +75,11 @@ public class CameraFollow2D : MonoBehaviour
     public void SetTarget(Transform newTarget, bool snap = false)
     {
         target = newTarget;
+        followedBody = null;
         if (!snap || target == null) return;
         angleVelocity = 0f;
         if (rotateWithGravity)
-            transform.rotation = Quaternion.Euler(0f, 0f,
-                GravityRotator.Instance != null ? GravityRotator.Instance.GravityAngle : 0f);
+            transform.rotation = Quaternion.Euler(0f, 0f, TargetAngle());
         velocity = Vector3.zero;
         transform.position = Framed(target.position + transform.rotation * offset);
     }
@@ -80,7 +91,7 @@ public class CameraFollow2D : MonoBehaviour
 
         if (rotateWithGravity)
         {
-            float targetAngle = GravityRotator.Instance != null ? GravityRotator.Instance.GravityAngle : 0f;
+            float targetAngle = TargetAngle();
             float angle = Mathf.SmoothDampAngle(transform.eulerAngles.z, targetAngle, ref angleVelocity, rotationSmoothTime);
             transform.rotation = Quaternion.Euler(0f, 0f, angle);
         }

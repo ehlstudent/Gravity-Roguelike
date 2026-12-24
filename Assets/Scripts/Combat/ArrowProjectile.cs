@@ -8,9 +8,11 @@ namespace GravityRoguelike.Combat
     {
         [SerializeField, Min(0.01f)] private float speed = 20f;
         [SerializeField, Min(1)] private int damage = 1;
-        [SerializeField, Min(0.01f)] private float lifetime = 3f;
-        [Tooltip("Despawn margin in viewport units. Damage always requires the actual camera view.")]
-        [SerializeField, Min(0f)] private float viewportMargin = 0f;
+        // Older projectile prefabs can still carry their flight settings on this hit script.
+        [SerializeField, HideInInspector, UnityEngine.Serialization.FormerlySerializedAs("lifetime")]
+        private float legacyLifetime = 3f;
+        [SerializeField, HideInInspector, UnityEngine.Serialization.FormerlySerializedAs("gravityInfluence")]
+        private float legacyGravityInfluence = .35f;
         [SerializeField] private LayerMask collisionLayers = ~0;
         [Tooltip("Layers damaged by an explosion (explosions also hurt the player, so include the player layer).")]
         [SerializeField] private LayerMask explosionLayers = ~0;
@@ -18,6 +20,7 @@ namespace GravityRoguelike.Combat
         [SerializeField] private bool hurtOwnerAfterBounce = true;
         [Tooltip("Logs the reason every time a blob disappears.")]
         [SerializeField] private bool debugDespawn;
+        private ProjectileMotion motion;
         private Rigidbody2D body;
         // Set by upgrades via ConfigureUpgrades(). 0 means: no bounce / no explosion.
         private int bouncesLeft;
@@ -42,6 +45,11 @@ namespace GravityRoguelike.Combat
         private void Awake()
         {
             body = GetComponent<Rigidbody2D>();
+            if (!TryGetComponent(out motion))
+            {
+                motion = gameObject.AddComponent<ProjectileMotion>();
+                motion.UseLegacySettings(legacyLifetime, legacyGravityInfluence);
+            }
             hitbox = GetComponent<BoxCollider2D>();
             filter = new ContactFilter2D { useTriggers = true };
             filter.SetLayerMask(collisionLayers);
@@ -76,25 +84,17 @@ namespace GravityRoguelike.Combat
             piercesLeft += Mathf.RoundToInt(RunEconomy.Bonus(ShopEffect.Pierce));
             viewCamera = camera;
             direction.Normalize();
-            body.rotation = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
-            body.linearVelocity = direction * speed * speedMultiplier;
+            motion.Launch(shooter, shooter, direction * speed * speedMultiplier, 0f);
 
             foreach (Collider2D ownCollider in owner.GetComponentsInChildren<Collider2D>())
                 Physics2D.IgnoreCollision(hitbox, ownCollider);
 
             launched = true;
-            Destroy(gameObject, lifetime);
-        }
-
-        private void Update()
-        {
-            if (launched && !spent && !IsPointInView(viewCamera, transform.position, viewportMargin))
-                Despawn("left the camera view");
         }
 
         private void FixedUpdate()
         {
-            if (!launched || spent) return;
+            if (!launched || spent || !motion.Step()) return;
 
             // Sweep the real arrow collider too: fast trigger projectiles must not tunnel through walls.
             Vector2 velocity = body.linearVelocity;
@@ -195,9 +195,7 @@ namespace GravityRoguelike.Combat
                     Physics2D.IgnoreCollision(hitbox, ownCollider, false);
             }
 
-            Vector2 velocity = Vector2.Reflect(body.linearVelocity, normal);
-            body.linearVelocity = velocity;
-            body.rotation = Mathf.Atan2(velocity.y, velocity.x) * Mathf.Rad2Deg;
+            motion.Bounce(normal);
 
             // Nudge out of the wall so the next sweep doesn't start inside it.
             body.position += normal * 0.02f;
@@ -243,13 +241,6 @@ namespace GravityRoguelike.Combat
             }
 
             Destroy(go, 0.25f);
-        }
-
-        // Logs why a blob vanished (enable "debugDespawn"), so mid-air disappearances can be traced.
-        private void OnDestroy()
-        {
-            if (debugDespawn && !spent)
-                Debug.Log($"{name}: destroyed by lifetime ({lifetime}s) at {transform.position}", this);
         }
 
         // Removes the blob; the reason is only used for the debug log.

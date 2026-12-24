@@ -231,8 +231,11 @@ namespace GravityRoguelike.Tests
             Assert.That(prefab.GetComponent<Rigidbody2D>().gravityScale, Is.Zero);
             Assert.That(prefab.GetComponent<BoxCollider2D>().isTrigger, Is.True);
             var projectile = new SerializedObject(prefab.GetComponent<ArrowProjectile>());
-            foreach (string field in new[] { "speed", "damage", "lifetime", "viewportMargin" })
+            foreach (string field in new[] { "speed", "damage" })
                 Assert.That(projectile.FindProperty(field), Is.Not.Null, field);
+            var motion = new SerializedObject(prefab.GetComponent<ProjectileMotion>());
+            Assert.That(motion.FindProperty("maxLifetime").floatValue, Is.GreaterThan(0));
+            Assert.That(motion.FindProperty("maxDistance").floatValue, Is.GreaterThan(0));
             Assert.That(AssetDatabase.GetAssetPath(prefab.transform.Find("Visual").GetComponent<SpriteRenderer>().sprite),
                 Does.StartWith("Assets/Sprites/Player/VoidMage/"));
         }

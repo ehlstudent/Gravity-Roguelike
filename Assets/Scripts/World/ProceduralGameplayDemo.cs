@@ -83,6 +83,75 @@ namespace GravityRoguelike.World
             if (economy != null && RunEconomy.Current == economy) RunEconomy.End();
             economy = null;
         }
+
+        [Header("Fractured rooms")]
+        [SerializeField] private bool fracturedGravity;
+        [SerializeField] private FractureSettings fracture = new FractureSettings();
+        [SerializeField] private Material sectionFlowMaterial;
+        private readonly Dictionary<int, RoomGravityField> fields = new Dictionary<int, RoomGravityField>();
+
+        private void ClearFields()
+        {
+            foreach (var field in fields.Values)
+            {
+                field.gameObject.SetActive(false);
+                Destroy(field.gameObject);
+            }
+            fields.Clear();
+        }
+
+        // Cave rooms only: merchant rooms keep normal gravity so the stall and its straight exits stay valid.
+        private void CreateFields(IEnumerable<RoomData> rooms, int worldSeed)
+        {
+            ClearFields();
+            foreach (var room in rooms)
+            {
+                RectInt grid = room.Bounds;
+                Vector2 min = map.CellToWorld((Vector3Int)grid.min);
+                Vector2 max = map.CellToWorld((Vector3Int)grid.max);
+                if (Mathf.Min(max.x-min.x,max.y-min.y) < 2 * fracture.minimumSectionSize) continue;
+                var field = new GameObject($"Room {room.Id} Gravity").AddComponent<RoomGravityField>();
+                field.transform.SetParent(transform, false);
+                field.Initialize(Rect.MinMaxRect(min.x, min.y, max.x, max.y), InitialField(room, RoomCount - 1),
+                    (min + max) * 0.5f, fracture, unchecked(worldSeed * 397 ^ room.Id * 7919 ^ 0x37ad51));
+                fields.Add(room.Id, field);
+            }
+        }
+
+        // The depth replaces the old fixed room slot: deeper rooms are more likely to start non-South.
+        private int InitialField(RoomData room, int depth) => RoomGravityField.SeedConfiguration(room.Seed, depth,
+            fracture.nonSouthChance.Evaluate(depth / (float)(RoomCount - 1)));
+
+        // Class reselection starts a new run on the same validated layout, so every room starts as certified.
+        private void ResetFieldDirections()
+        {
+            for (int depth = 0; depth < options.Length; depth++)
+            {
+                if (options[depth] == null) continue;
+                foreach (var option in options[depth])
+                    if (option != null && fields.TryGetValue(option.Room.Id, out var field))
+                        field.SetInitialDirections(InitialField(option.Room, depth));
+            }
+        }
+
+        /// <summary>World bounds of any prepared room containing the position (used by projectiles).</summary>
+        internal bool TryGetRoomBounds(Vector2 position, out Rect bounds)
+        {
+            foreach (var row in options)
+            {
+                if (row == null) continue;
+                foreach (var option in row)
+                {
+                    if (option == null) continue;
+                    Vector2 min = map.CellToWorld((Vector3Int)option.Room.Bounds.min);
+                    Vector2 max = map.CellToWorld((Vector3Int)option.Room.Bounds.max);
+                    bounds = Rect.MinMaxRect(min.x, min.y, max.x, max.y);
+                    if (bounds.Contains(position)) return true;
+                }
+            }
+            bounds = default;
+            return false;
+        }
         private bool generating;
         private string status;
         private ShowcaseRouteClearance clearance;
@@ -212,6 +281,7 @@ namespace GravityRoguelike.World
         public IEnumerator GenerateMap()
         {
             if (generating) throw new InvalidOperationException("Map generation is already running.");
+            GravityRoguelike.Combat.ProjectileMotion.ClearRoom(gameObject.scene);
             if (roomVisuals != null) roomVisuals.BindTo(map);
             EndRun();
             ClearEncounter();
@@ -222,6 +292,7 @@ namespace GravityRoguelike.World
             Array.Clear(options, 0, options.Length);
             generating = true;
             current = null;
+            ClearFields();
             if (roomVisuals != null) roomVisuals.SetDecorationExclusions();
             if (player != null) player.gameObject.SetActive(false);
             portal.gameObject.SetActive(false);
@@ -290,6 +361,7 @@ namespace GravityRoguelike.World
             }
             roomRenderer.Clear();
             if (itemSpawner != null) itemSpawner.Clear();
+            ClearFields();
             playing = false;
             status = $"LEVEL GENERATION FAILED — input seed {initial}\n{reason}";
             Debug.LogWarning(status, this);
@@ -321,10 +393,12 @@ namespace GravityRoguelike.World
                 // Later candidates cannot be dequeued within the evaluation budget.
                 if (caves.Count >= maxRoomPairEvaluations) break;
             }
+            if (fracturedGravity) CreateFields(new List<RoomData>(caves), world.Seed);
             if (roomVisuals != null) roomVisuals.SetDecorationSeed(world.Seed);
             roomRenderer.RenderWorld(world);
             map.GetComponent<TilemapCollider2D>().ProcessTilemapChanges();
             Physics2D.SyncTransforms();
+            using var replay = fracturedGravity ? new SectionRouteReplay(map, PlayerFootprint) : null;
 
             reason = "Not enough rooms with safe entries, reachable exits and encounter space.";
             int evaluations = 0;
@@ -344,7 +418,7 @@ namespace GravityRoguelike.World
                     {
                         if (!merchant && ++evaluations > maxRoomPairEvaluations) return false;
                         var room = pool.Dequeue();
-                        var option = PrepareRoom(room, type, depth, candidate);
+                        var option = PrepareRoom(room, type, depth, candidate, replay);
                         if (option == null)
                         {
                             if (!merchant) pool.Enqueue(room);
@@ -366,6 +440,7 @@ namespace GravityRoguelike.World
             foreach (var option in row)
             {
                 var room = option.Room;
+                if (fields.TryGetValue(room.Id, out var field)) field.SetEntry(option.Spawn);
                 if (option.Type == EncounterType.Merchant)
                 {
                     Vector2 floor = map.CellToWorld((Vector3Int)room.LocalToWorld(
@@ -385,6 +460,7 @@ namespace GravityRoguelike.World
                 }
             }
             if (roomVisuals != null) roomVisuals.SetDecorationExclusions(exclusions.ToArray());
+            if (fracturedGravity) KeepUsedFields();
             current = options[0][0];
             acceptedSeed = candidate;
             if (merchantPool != null)
@@ -401,7 +477,7 @@ namespace GravityRoguelike.World
         private BoxCollider2D ExitBox(int depth) => depth == RoomCount - 1
             ? goal.GetComponent<BoxCollider2D>() : portal.GetComponent<BoxCollider2D>();
 
-        private RoomOption PrepareRoom(RoomData room, EncounterType type, int depth, int candidate)
+        private RoomOption PrepareRoom(RoomData room, EncounterType type, int depth, int candidate, SectionRouteReplay replay)
         {
             var box = PlayerFootprint;
             var marker = ExitBox(depth);
@@ -423,10 +499,20 @@ namespace GravityRoguelike.World
                 return option;
             }
 
-            var leg = GravityEndpointPlacement.Find(room, GravityDirection.Down, MinRequiredGravityRotations,
-                MaxRequiredGravityRotations, MinStartGoalDistance, MaxPlacementEvaluations,
-                route => clearance.Accept(room, route.Path, box, marker), new System.Random(room.Seed),
-                cell => clearance.TryGroundedSpawn(room, cell, box, out _));
+            GravityEndpointPlacementResult leg;
+            if (fracturedGravity)
+            {
+                if (!fields.TryGetValue(room.Id, out var field)) return null;
+                field.SetInitialDirections(InitialField(room, depth));
+                // Finds the start and all `count` exits at once; every exit route is replayed physically.
+                leg = SectionRouteSearch.Find(room, field, box, marker, clearance, replay, MinRequiredGravityRotations,
+                    MaxRequiredGravityRotations, MinStartGoalDistance, MaxPlacementEvaluations, count);
+            }
+            else
+                leg = GravityEndpointPlacement.Find(room, GravityDirection.Down, MinRequiredGravityRotations,
+                    MaxRequiredGravityRotations, MinStartGoalDistance, MaxPlacementEvaluations,
+                    route => clearance.Accept(room, route.Path, box, marker), new System.Random(room.Seed),
+                    cell => clearance.TryGroundedSpawn(room, cell, box, out _));
             if (!leg.Succeeded || !clearance.TryGroundedSpawn(room, leg.Start.Value, box, out option.Spawn)) return null;
             option.Leg = leg;
             option.Exits[0] = clearance.Center(room, leg.Goal.Value);
@@ -439,6 +525,13 @@ namespace GravityRoguelike.World
                     unchecked(candidate * 31 + room.Seed)) < Quota(type))) return null;
 
             if (count == 1) return option;
+            if (fracturedGravity)
+            {
+                var alternatives = leg.AlternativeGoals;
+                if (alternatives == null || alternatives.Count < count - 1) return null;
+                for (int i = 1; i < count; i++) option.Exits[i] = clearance.Center(room, alternatives[i - 1]);
+                return option;
+            }
             // Each alternative needs its own gravity path and physical clearance.
             var routes = leg.Routes;
             leg.Routes = null;
@@ -459,6 +552,27 @@ namespace GravityRoguelike.World
                 if (placed == count) return option;
             }
             return null;
+        }
+
+        // Only rooms on the run keep their field (and flow display); unused candidates are removed.
+        private void KeepUsedFields()
+        {
+            var used = new HashSet<int>();
+            foreach (var row in options)
+                foreach (var option in row)
+                    if (option.Type != EncounterType.Merchant) used.Add(option.Room.Id);
+            foreach (int id in new List<int>(fields.Keys))
+            {
+                var field = fields[id];
+                if (used.Contains(id))
+                {
+                    field.gameObject.AddComponent<SectionGravityDisplay>().Initialize(field, sectionFlowMaterial);
+                    continue;
+                }
+                field.gameObject.SetActive(false);
+                Destroy(field.gameObject);
+                fields.Remove(id);
+            }
         }
 
         // A prefab collider has no live physics bounds; use its authored geometry for visual exclusions.
@@ -485,6 +599,7 @@ namespace GravityRoguelike.World
             body.angularVelocity = 0;
             var gravity = GravityRotator.Instance;
             if (gravity == null) gravity = new GameObject("Gravity Rotator (auto)").AddComponent<GravityRotator>();
+            gravity.BindPlayer(player);
             gravity.enabled = true;
             if (economy != null)
             {
@@ -506,7 +621,7 @@ namespace GravityRoguelike.World
             current = room;
             if (enemyGrid != null) enemyGrid.ActiveRoom = room.Room.Bounds;
             if (roomVisuals != null) roomVisuals.SetVisibleRoom(room.Room.Bounds);
-            routeHint = IsMerchantRoom ? "" : "\nRoute to first exit: " + TurnKeys(room.Leg);
+            routeHint = IsMerchantRoom ? "" : "\nRoute to first exit: " + (room.Leg.SectionTurnKeys ?? TurnKeys(room.Leg));
             boss = room.Boss;
             int depth = CurrentRoomIndex;
             bool final = depth == RoomCount - 1;
@@ -635,6 +750,8 @@ namespace GravityRoguelike.World
         /// <summary>Defer player-dependent objects while keeping the accepted map and its start spawn intact.</summary>
         public void SuspendPlay()
         {
+            GravityRoguelike.Combat.ProjectileMotion.ClearRoom(gameObject.scene);
+            if (playing && externalRunFlow && fracturedGravity) ResetFieldDirections();
             if (boundHealth != null) boundHealth.Died -= EndRun;
             boundHealth = null;
             ClearEncounter();
@@ -716,7 +833,9 @@ namespace GravityRoguelike.World
                 stage = goal.Complete ? "LEVEL COMPLETE" : $"Room {CurrentRoomLabel} — {current.Type}: {objective}";
                 if (!goal.Complete) stage += routeHint;
             }
-            GUI.Box(new Rect(12, 100, 430, 86), $"{status}\n{stage}\nA/D: Move    Space: Jump    Q/E: Rotate gravity    R: New run");
+            var rotator = GravityRotator.Instance;
+            string turns = rotator != null ? $"{rotator.Binding(GravityTurn.Left)}/{rotator.Binding(GravityTurn.Right)}: Turn    {rotator.Binding(GravityTurn.Flip)}: Flip" : "Q/E: Turn    X: Flip";
+            GUI.Box(new Rect(12, 100, 480, 86), $"{status}\n{stage}\nA/D: Move    Space: Jump    {turns}    R: New run");
         }
 
         private static string TurnKeys(GravityEndpointPlacementResult leg)

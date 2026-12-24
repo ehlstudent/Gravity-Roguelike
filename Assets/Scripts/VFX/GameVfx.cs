@@ -234,6 +234,8 @@ namespace GravityRoguelike.VFX
 
         private void OnGravityChanged(Vector2Int down)
         {
+            if (GravityRotator.Instance != null && GravityRotator.Instance.ReduceMotion) return;
+            if (GravityRoguelike.World.RoomGravityField.HasFields) return; // Local flow and compass provide feedback.
             Pulse(gravityColor, gravityPulseAlpha, 0.18f);
             SpawnGravityDust(new Vector2(down.x, down.y));
             wasCoolingDown = true;
@@ -241,7 +243,7 @@ namespace GravityRoguelike.VFX
 
         private void OnRotationBlocked(float remaining)
         {
-            Pulse(blockedColor, 0.04f, 0.15f);
+            if (GravityRoguelike.World.RoomGravityField.HasFields) return;
             ShowStatus(remaining > 0f ? $"Gravity recharging  {remaining:0.0}s" : "Gravity: stand on the ground", blockedColor);
         }
 
@@ -277,7 +279,8 @@ namespace GravityRoguelike.VFX
         {
             GravityRotator rotator = GravityRotator.Instance;
             bool coolingDown = rotator != null && rotator.CooldownRemaining > 0f;
-            if (pulseWhenReady && wasCoolingDown && !coolingDown && rotator != null)
+            if (pulseWhenReady && wasCoolingDown && !coolingDown && rotator != null && !rotator.ReduceMotion &&
+                !GravityRoguelike.World.RoomGravityField.HasFields)
                 Pulse(gravityColor, 0.15f, 0.3f);
             wasCoolingDown = coolingDown;
         }

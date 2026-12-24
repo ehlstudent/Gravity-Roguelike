@@ -44,7 +44,7 @@ public class WalkerEnemy : Enemy
     private void FixedUpdate()
     {
         if (IsStunned || roomGrid == null || roomGrid.solid == null || player == null) return;
-        Vector2Int g = roomGrid.gravity;
+        Vector2Int g = Vector2Int.RoundToInt(localGravity.Down);
         Vector2 gravityDir = new Vector2(g.x, g.y);
         Vector2 tangent = new Vector2(-g.y, g.x);   // along the ground, works for all four gravities
         // Slime pivots are at their feet. Use the body centre so contact rounding
@@ -93,7 +93,7 @@ public class WalkerEnemy : Enemy
             jumpRequested = false;
         }
 
-        fallSpeed = Mathf.Min(fallSpeed, maxFallSpeed);
+        fallSpeed = Mathf.Min(fallSpeed, maxFallSpeed * localGravity.TerminalFactor);
         return gravityDir * fallSpeed + tangent * tangentSpeed;
     }
 
@@ -187,7 +187,7 @@ public class WalkerEnemy : Enemy
         Vector2 aim = roomGrid.CellToWorld(path[0]);
 
         // Stepping sideways off a ledge: aim a bit past the cell centre so the body clears the edge.
-        if (!roomGrid.IsStandable(path[0]) && path[0] != cell + roomGrid.gravity)
+        if (!roomGrid.IsStandable(path[0]) && path[0] != cell + g)
         {
             float side = Mathf.Sign(Vector2.Dot(aim - rb.position, tangent));
             aim += tangent * side * 0.3f;
@@ -249,8 +249,8 @@ public class WalkerEnemy : Enemy
     private float JumpSpeed()
     {
         float cellSize = roomGrid.solid.cellSize.y;
-        float accel = Physics2D.gravity.magnitude * rb.gravityScale;   // same gravity the player feels
-        return Mathf.Sqrt(2f * accel * jumpHeightInCells * cellSize);
+        float accel = localGravity.Acceleration;   // same gravity the player feels
+        return Mathf.Sqrt(2f * accel / localGravity.StrengthRatio * jumpHeightInCells * cellSize) * localGravity.JumpFactor;
     }
 
     // True if 'target' is the cell diagonally up and over from 'cell' (one step up, one to the side).

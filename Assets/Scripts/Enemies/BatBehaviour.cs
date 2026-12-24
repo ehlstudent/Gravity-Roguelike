@@ -16,17 +16,17 @@ public class BatBehaviour : Enemy
     // Starts listening for gravity changes when the bat becomes active.
     void OnEnable()
     {
-        GravityRotator.GravityChanged += Wake;
+        GravityRotator.OnGravitySwitchRequested += Wake;
     }
 
     // Stops listening when the bat is disabled or destroyed.
     void OnDisable()
     {
-        GravityRotator.GravityChanged -= Wake;
+        GravityRotator.OnGravitySwitchRequested -= Wake;
     }
 
     // Gravity event handler: just forwards to WakeUp (the parameter is required by the event signature)
-    void Wake(Vector2Int newGravity)
+    void Wake(GravityRoguelike.World.RoomGravityField field, int section, Vector2Int newGravity)
     {
         WakeUp();
     }
@@ -52,5 +52,5 @@ public class BatBehaviour : Enemy
 
     // Bat: needs a solid cell on the "up" side (opposite of gravity) to hang from.
     public override bool CanSpawnAt(RoomGrid grid, Vector2Int cell) => 
-        grid.IsSolid(cell - grid.gravity);
+        grid.IsSolid(cell - grid.GravityAt(cell));
 }

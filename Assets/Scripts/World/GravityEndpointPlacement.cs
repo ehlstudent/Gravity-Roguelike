@@ -15,7 +15,10 @@ namespace GravityRoguelike.World
         public int EvaluatedPairs { get; internal set; }
         public IReadOnlyList<PlayerState> Path { get; internal set; }
         internal IReadOnlyDictionary<Vector2Int, int> RestingCosts { get; set; }
+        internal string SectionTurnKeys { get; set; }
         internal GravityReachabilitySearch.StartRoutes Routes { get; set; }
+        /// <summary>Extra exits of a fractured room, besides Goal; each has its own replayed route.</summary>
+        internal IReadOnlyList<Vector2Int> AlternativeGoals { get; set; }
         public string FailureReason { get; internal set; }
     }
 

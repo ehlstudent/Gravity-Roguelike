@@ -57,6 +57,7 @@ public class BatEnemy : Enemy
         previousPosition = rb.position;
         chase.enabled = false;
         rb.gravityScale = 0f;
+        localGravity.gravityInfluence = 0;
         rb.constraints = RigidbodyConstraints2D.FreezeAll;
         animator.SetInteger("State", (int)State.Sleep);
     }
@@ -77,11 +78,12 @@ public class BatEnemy : Enemy
     private void OnEnable()
     {
         if (state == State.Dead) return;
-        GravityRotator.GravityChanged += OnGravityChanged;
-        Vector2Int down = Vector2Int.RoundToInt(Physics2D.gravity.normalized);
+        GravityRotator.OnGravitySwitchRequested += OnGravityChanged;
+        localGravity.DirectionChanged += AlignWithGravity;
+        Vector2Int down = GravityRoguelike.World.RoomGravityField.DownAt(rb.position);
         AlignWithGravity(down);
         // The first enable precedes Init. On return the room may have rotated
-        // while the bat was unsubscribed from GravityChanged.
+        // while the bat was unsubscribed from gravity changes.
         if (roomGrid != null)
         {
             previousPosition = rb.position;
@@ -100,7 +102,8 @@ public class BatEnemy : Enemy
 
     private void OnDisable()
     {
-        GravityRotator.GravityChanged -= OnGravityChanged;
+        localGravity.DirectionChanged -= AlignWithGravity;
+        GravityRotator.OnGravitySwitchRequested -= OnGravityChanged;
         if (chase != null) chase.enabled = false;
     }
 
@@ -113,11 +116,10 @@ public class BatEnemy : Enemy
 
     // Match the original bat's ceiling-spawn rule without changing its pathfinding.
     public override bool CanSpawnAt(RoomGrid grid, Vector2Int cell) =>
-        !grid.IsSolid(cell) && grid.IsSolid(cell - grid.gravity);
+        !grid.IsSolid(cell) && grid.IsSolid(cell - grid.GravityAt(cell));
 
-    private void OnGravityChanged(Vector2Int down)
+    private void OnGravityChanged(GravityRoguelike.World.RoomGravityField field, int section, Vector2Int down)
     {
-        AlignWithGravity(down);
         if (state == State.Sleep) SetState(State.Awake);
     }
 
@@ -208,7 +210,7 @@ public class BatEnemy : Enemy
         if (!HasClearShot()) return;
         Vector2 direction = TargetCenter - (Vector2)firePoint.position;
         if (direction.sqrMagnitude < 0.000001f) return;
-        Instantiate(projectilePrefab, firePoint.position, Quaternion.identity).Launch(transform, direction);
+        Instantiate(projectilePrefab, firePoint.position, Quaternion.identity).Launch(transform, direction, player);
     }
 
     public void FinishAttack()
@@ -225,7 +227,7 @@ public class BatEnemy : Enemy
         rb.constraints = RigidbodyConstraints2D.FreezeRotation;
         // Replace the base impulse with this bat's small, tunable physical reaction.
         rb.linearVelocity = Vector2.zero;
-        rb.AddForce(((Vector2)transform.position - info.sourcePosition).normalized * receivedKnockback, ForceMode2D.Impulse);
+        rb.AddForce(((Vector2)transform.position - info.sourcePosition).normalized * (receivedKnockback * localGravity.KnockbackFactor), ForceMode2D.Impulse);
         bool canPlayHurt = state == State.Flying || (state == State.Attack && !projectileFired);
         if (!canPlayHurt || Time.time < nextHurtAt) return;
         nextHurtAt = Time.time + hurtLockDuration;
@@ -243,10 +245,16 @@ public class BatEnemy : Enemy
     {
         if (state == State.Dead) return;
         SetState(State.Dead);
-        GravityRotator.GravityChanged -= OnGravityChanged;
+        GravityRotator.OnGravitySwitchRequested -= OnGravityChanged;
         foreach (Collider2D collider in GetComponentsInChildren<Collider2D>()) collider.enabled = false;
         rb.linearVelocity = Vector2.zero;
-        rb.simulated = false;
+        if (localGravity.Field == null) rb.simulated = false;
+        else
+        {
+            localGravity.gravityInfluence = 1f;
+            bodyCollider.excludeLayers = ~blockingLayers.value;
+            bodyCollider.enabled = true;
+        }
     }
 
     public void FinishDeath()
