@@ -41,7 +41,6 @@ public class BatEnemy : Enemy
     private float flightSpeed;
     private float nextAttackAt;
     private float nextHurtAt;
-    private bool awakeCompleted;
     private bool projectileFired;
 
     protected override void Awake()
@@ -78,9 +77,26 @@ public class BatEnemy : Enemy
 
     private void OnEnable()
     {
+        if (state == State.Dead) return;
         GravityRotator.OnGravitySwitchRequested += OnGravityChanged;
         localGravity.DirectionChanged += AlignWithGravity;
-        AlignWithGravity(GravityRoguelike.World.RoomGravityField.DownAt(rb.position));
+        Vector2Int down = GravityRoguelike.World.RoomGravityField.DownAt(rb.position);
+        AlignWithGravity(down);
+        // The first enable precedes Init. On return the room may have rotated
+        // while the bat was unsubscribed from gravity changes.
+        if (roomGrid != null)
+        {
+            previousPosition = rb.position;
+            bool hanging = state == State.Sleep && down != Vector2Int.zero &&
+                roomGrid.IsSolid(roomGrid.WorldToCell(rb.position) - down);
+            if (!hanging && state != State.Flying)
+            {
+                if (state == State.Attack) nextAttackAt = Time.time + attackCooldown;
+                SetState(State.Flying);
+                animator.Play("Base Layer.Flying", 0, 0f);
+                return;
+            }
+        }
         UpdateMovement();
     }
 
@@ -181,7 +197,6 @@ public class BatEnemy : Enemy
     public void FinishAwake()
     {
         if (state != State.Awake) return;
-        awakeCompleted = true;
         SetState(State.Flying);
     }
 
@@ -208,11 +223,13 @@ public class BatEnemy : Enemy
     protected override void OnDamaged(DamageInfo info)
     {
         if (health.IsDead || state == State.Dead) return;
+        if (state == State.Sleep) SetState(State.Awake);
         rb.constraints = RigidbodyConstraints2D.FreezeRotation;
         // Replace the base impulse with this bat's small, tunable physical reaction.
         rb.linearVelocity = Vector2.zero;
         rb.AddForce(((Vector2)transform.position - info.sourcePosition).normalized * (receivedKnockback * localGravity.KnockbackFactor), ForceMode2D.Impulse);
-        if (Time.time < nextHurtAt || state == State.Attack && projectileFired) return;
+        bool canPlayHurt = state == State.Flying || (state == State.Attack && !projectileFired);
+        if (!canPlayHurt || Time.time < nextHurtAt) return;
         nextHurtAt = Time.time + hurtLockDuration;
         nextAttackAt = Time.time + attackCooldown;
         SetState(State.Hurt);
@@ -221,7 +238,7 @@ public class BatEnemy : Enemy
     public void FinishHurt()
     {
         if (state != State.Hurt) return;
-        SetState(awakeCompleted ? State.Flying : State.Awake);
+        SetState(State.Flying);
     }
 
     protected override void OnDeath()

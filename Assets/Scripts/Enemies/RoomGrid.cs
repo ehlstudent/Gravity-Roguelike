@@ -7,6 +7,19 @@ using System.Collections.Generic;
 public class RoomGrid : MonoBehaviour
 {
     public Tilemap solid;                          // all blocking tiles, ground included
+    // Generated rooms share a Tilemap. Standalone scenes use its finite cell bounds.
+    public RectInt? ActiveRoom { get; set; }
+
+    public RectInt SearchBounds
+    {
+        get
+        {
+            if (ActiveRoom.HasValue) return ActiveRoom.Value;
+            if (solid == null) return default;
+            var cells = solid.cellBounds;
+            return new RectInt(cells.xMin, cells.yMin, cells.size.x, cells.size.y);
+        }
+    }
     // Current gravity direction as a unit vector, read live from the GravityRotator.
     public Vector2Int gravity =>
         GravityRotator.Instance != null
@@ -133,9 +146,19 @@ public class RoomGrid : MonoBehaviour
 
     // Collects every empty cell connected to 'start' (flood fill / BFS), so we never
     // pick cells that are sealed off from the player, e.g. outside the room walls.
-    public List<Vector2Int> GetReachableCells(Vector2Int start)
+    public List<Vector2Int> GetReachableCells(Vector2Int start, RectInt? room = null)
+    {
+        var bounds = room ?? SearchBounds;
+        if (solid == null || !bounds.Contains(start) || solid.GetUsedTilesCount() == 0)
+            return new List<Vector2Int>();
+        return CollectReachable(start, bounds, IsSolid);
+    }
+
+    public static List<Vector2Int> CollectReachable(Vector2Int start, RectInt bounds,
+        System.Func<Vector2Int, bool> blocked)
     {
         var result = new List<Vector2Int>();
+        if (!bounds.Contains(start) || blocked(start)) return result;
         var visited = new HashSet<Vector2Int> { start };
         var queue = new Queue<Vector2Int>();
         queue.Enqueue(start);
@@ -145,8 +168,18 @@ public class RoomGrid : MonoBehaviour
             Vector2Int c = queue.Dequeue();
             result.Add(c);
 
-            foreach (Vector2Int n in FlyingNeighbors(c))
-                if (visited.Add(n)) queue.Enqueue(n);   // Add returns false if already seen
+            foreach (var direction in Dirs)
+            {
+                var next = c + direction;
+                if (!bounds.Contains(next) || !visited.Add(next) || blocked(next)) continue;
+                // Never use a partial flood fill to approve a room's kill quota.
+                if (result.Count + queue.Count >= Pathfinder.MaxSearchCells)
+                {
+                    result.Clear();
+                    return result;
+                }
+                queue.Enqueue(next);
+            }
         }
         return result;
     }

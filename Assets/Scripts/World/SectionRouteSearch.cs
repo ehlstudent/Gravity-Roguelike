@@ -15,8 +15,10 @@ namespace GravityRoguelike.World
 
         public static GravityEndpointPlacementResult Find(RoomData room, RoomGravityField field, BoxCollider2D player,
             BoxCollider2D marker, ShowcaseRouteClearance clearance, SectionRouteReplay replay, int minimum, int maximum,
-            int minDistance, int pairLimit)
+            int minDistance, int pairLimit, int exitCount = 1)
         {
+            // Branching rooms need several exits from the same start; each one is replayed on its own.
+            exitCount = Math.Max(1, exitCount);
             var result = new GravityEndpointPlacementResult { FailureReason = "No physically verified section route within budget." };
             var starts = new List<Vector2Int>();
             for (int y = 1; y < room.Height-1; y++)
@@ -86,9 +88,18 @@ namespace GravityRoguelike.World
                     return distance != 0 ? distance : a.CompareTo(b);
                 });
                 int tries = 0;
+                var accepted = new List<int>();
+                List<PlayerState> firstPath = null;
+                List<GravityTurn> firstTurns = null;
                 foreach (int index in goals)
                 {
-                    if (tries++ >= 8) break;
+                    if (tries++ >= 8 * exitCount) break;
+                    // Alternative exits keep the same 4-unit spacing as the normal branching rooms.
+                    Vector2 here = clearance.Center(room, nodes[index].Cell);
+                    bool spaced = true;
+                    foreach (int other in accepted)
+                        if ((clearance.Center(room, nodes[other].Cell) - here).sqrMagnitude < 16f) spaced = false;
+                    if (!spaced) continue;
                     if (++result.EvaluatedPairs > pairLimit || ticks <= 0) return result;
                     var path = new List<PlayerState>();
                     var turns = new List<GravityTurn>();
@@ -100,12 +111,19 @@ namespace GravityRoguelike.World
                     }
                     path.Reverse(); turns.Reverse();
                     if (!replay.Accept(field,room,spawn,marker,path,turns,ref ticks)) continue;
-                    result.Start=start; result.Goal=nodes[index].Cell; result.Path=path;
-                    result.Distance=Distance(start,nodes[index].Cell); result.RestingCosts=resting;
-                    result.SectionTurnKeys=string.Join(" → ",turns.ConvertAll(t => GravityRotator.Instance != null ? GravityRotator.Instance.Binding(t).ToString() :
+                    if (accepted.Count == 0) { firstPath = path; firstTurns = turns; }
+                    accepted.Add(index);
+                    if (accepted.Count < exitCount) continue;
+                    int best = accepted[0];
+                    result.Start=start; result.Goal=nodes[best].Cell; result.Path=firstPath;
+                    result.Distance=Distance(start,nodes[best].Cell); result.RestingCosts=resting;
+                    result.SectionTurnKeys=string.Join(" → ",firstTurns.ConvertAll(t => GravityRotator.Instance != null ? GravityRotator.Instance.Binding(t).ToString() :
                         t == GravityTurn.Left ? "Q" : t == GravityTurn.Right ? "E" : "X"));
                     result.InitialGravity=GravityDirection.Down;
-                    result.MinimumRotations=resting[nodes[index].Cell]; result.FailureReason=null;
+                    result.MinimumRotations=resting[nodes[best].Cell]; result.FailureReason=null;
+                    var alternatives = new List<Vector2Int>();
+                    for (int a = 1; a < accepted.Count; a++) alternatives.Add(nodes[accepted[a]].Cell);
+                    result.AlternativeGoals = alternatives;
                     return result;
                 }
                 if (expansions<=0 || ticks<=0) break;

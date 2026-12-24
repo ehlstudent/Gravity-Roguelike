@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using GravityRoguelike.Economy;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -239,7 +240,7 @@ namespace GravityRoguelike.Combat
 
         private bool TryBeginAttack(bool stab)
         {
-            if (!isActiveAndEnabled || IsAttacking || Time.time < nextAttackAt) return false;
+            if (MerchantShopUI.BlocksInput || !isActiveAndEnabled || IsAttacking || Time.time < nextAttackAt) return false;
             if (animator == null || animator.runtimeAnimatorController == null ||
                 slashAnimSpawnPoint == null || hitPoint == null ||
                 wielder == null || attackDuration <= 0f || attackCooldown < 0f ||
@@ -263,7 +264,7 @@ namespace GravityRoguelike.Combat
             IsStabbing = stab;
             // Faster swing = shorter duration. The animator speed below follows automatically.
             // 1 = normal, 0.85 = the whole attack cycle is 15% shorter.
-            float interval = globalUpgrades != null ? globalUpgrades.AttackIntervalMultiplier : 1f;
+            float interval = GlobalUpgrades.IntervalFor(globalUpgrades);
             currentAttackDuration = (stab ? stabDuration : attackDuration / SpeedMultiplier) * interval;
             nextAttackAt = Time.time + attackCooldown * interval; 
             attackStartedAt = Time.time;
@@ -339,11 +340,12 @@ namespace GravityRoguelike.Combat
                 Vector2 targetPoint = candidate.ClosestPoint(hitOrigin);
                 if (Physics2D.Linecast(slashAnimSpawnPoint.position, targetPoint, blockingLayers)) continue;
                 hitTargets.Add(health);
-                int total = damage + Progression.PlayerUpgrades.BonusDamage; // base + items + Strength
+                int total = damage;
                 health.TakeDamage(new DamageInfo
                 {
                     // Maniac is applied last, so it also doubles the bonuses.
                     amount = globalUpgrades != null ? globalUpgrades.ScaleDamage(total) : total,
+                    attacker = wielder,
                     sourcePosition = wielder.position,
                     knockbackForce = knockback
                 });

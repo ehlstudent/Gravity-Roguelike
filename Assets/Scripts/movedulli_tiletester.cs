@@ -1,3 +1,4 @@
+using GravityRoguelike.Economy;
 using UnityEngine;
 using GravityRoguelike.World;
 using UnityEngine.InputSystem;
@@ -94,6 +95,7 @@ public class PlayerController2D : MonoBehaviour
         return false;
     }
 
+    private float ShopJumpSpeed => jumpForce * Mathf.Sqrt(1 + RunEconomy.Bonus(ShopEffect.Jump));
     public float MoveSpeed => moveSpeed;
     public float BaseMoveSpeed => baseMoveSpeed;
 
@@ -196,7 +198,7 @@ public class PlayerController2D : MonoBehaviour
         // Jump
         if (!knockbackLocked && !IsDashing && jumpBufferTimer > 0f && TryJump())
         {
-            upSpeed = jumpForce * localGravity.JumpFactor;
+            upSpeed = ShopJumpSpeed * localGravity.JumpFactor;
             jumpBufferTimer = 0f;
         }
 
@@ -222,7 +224,7 @@ public class PlayerController2D : MonoBehaviour
         Vector2 up = transform.up;
         Vector2 right = transform.right;
         float upSpeed = Vector2.Dot(rb.linearVelocity, up);
-        float sideSpeed = horizontalInput * moveSpeed;
+        float sideSpeed = horizontalInput * moveSpeed * (1 + RunEconomy.Bonus(ShopEffect.Movement));
         if (!IsDashing)
             sideSpeed = localGravity.Adjustment.Steer(Vector2.Dot(rb.linearVelocity, right), sideSpeed);
 
@@ -267,6 +269,14 @@ public class PlayerController2D : MonoBehaviour
 
     internal bool ResolvesTurns => resolveOverlapAfterRotation;
 
+    public void ResetPortalMotion()
+    {
+        dashRemaining = 0f;
+        jumpBufferTimer = coyoteTimer = knockbackLockedUntil = 0f;
+        awaitingGroundSeparation = false;
+        airJumpAvailable = true;
+    }
+
     private bool TryStartDash()
     {
         if (IsDashing || Time.time < nextDashTime) return false;
@@ -284,7 +294,7 @@ public class PlayerController2D : MonoBehaviour
         coyoteTimer = 0f;
         awaitingGroundSeparation = true;
         Vector2 right = transform.right;
-        rb.linearVelocity = right * Vector2.Dot(rb.linearVelocity, right) + (Vector2)transform.up * (jumpForce * localGravity.JumpFactor);
+        rb.linearVelocity = right * Vector2.Dot(rb.linearVelocity, right) + (Vector2)transform.up * (ShopJumpSpeed * localGravity.JumpFactor);
         return true;
     }
 

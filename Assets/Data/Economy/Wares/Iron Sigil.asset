@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aded12733ead7324cb0949fac8d44819, type: 3}
+  m_Name: Iron Sigil
+  m_EditorClassIdentifier: 
+  title: Iron Sigil
+  description: Deal one more damage per hit.
+  icon: {fileID: 21300000, guid: 38b6f35219025a6cb1ba4f7308382b6a, type: 3}
+  price: 28
+  category: 1
+  maxStacks: 3
+  allowedClasses: []
+  effect: {fileID: 11400001}
+--- !u!114 &11400001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f67b7670450a7384b9576e45dc9d7fe2, type: 3}
+  m_Name: Iron Sigil Effect
+  m_EditorClassIdentifier: 
+  stat: 1
+  amount: 1

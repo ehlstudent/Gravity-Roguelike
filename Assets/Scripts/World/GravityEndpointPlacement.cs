@@ -16,6 +16,9 @@ namespace GravityRoguelike.World
         public IReadOnlyList<PlayerState> Path { get; internal set; }
         internal IReadOnlyDictionary<Vector2Int, int> RestingCosts { get; set; }
         internal string SectionTurnKeys { get; set; }
+        internal GravityReachabilitySearch.StartRoutes Routes { get; set; }
+        /// <summary>Extra exits of a fractured room, besides Goal; each has its own replayed route.</summary>
+        internal IReadOnlyList<Vector2Int> AlternativeGoals { get; set; }
         public string FailureReason { get; internal set; }
     }
 
@@ -83,6 +86,7 @@ namespace GravityRoguelike.World
                     result.MinimumRotations = route.MinimumRequiredGravityRotations;
                     result.Path = route.Path;
                     result.RestingCosts = routes.RestingCosts;
+                    result.Routes = routes;
                 }
             }
             if (result.Succeeded) return result;

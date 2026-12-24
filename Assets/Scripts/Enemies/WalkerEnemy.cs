@@ -209,7 +209,7 @@ public class WalkerEnemy : Enemy
             path = null;
             return;
         }
-        path = Pathfinder.FindPath(cell, goal, roomGrid.WalkingNeighbors);
+        path = Pathfinder.FindPath(cell, goal, roomGrid.WalkingNeighbors, roomGrid.SearchBounds);
     }
 
     // Switches from patrolling to chasing and resets the chase bookkeeping.

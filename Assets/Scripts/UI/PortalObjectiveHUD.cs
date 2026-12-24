@@ -9,8 +9,12 @@ namespace GravityRoguelike.UI
     {
         private ProceduralGameplayDemo demo;
         private GameObject root;
-        private RectTransform panel, arrow;
-        private Text label;
+        private RectTransform panel;
+        private readonly RectTransform[] arrows = new RectTransform[PortalRun.MaxChoices];
+        private readonly Text[] captions = new Text[PortalRun.MaxChoices];
+        private readonly Text[] markers = new Text[PortalRun.MaxChoices];
+        private Text label, returnLabel;
+        private (string room, int kills, bool locked, bool complete, EncounterType type)? lastObjective;
         private Canvas canvas;
 
         private void Awake()
@@ -44,20 +48,48 @@ namespace GravityRoguelike.UI
             label.resizeTextMaxSize = 25;
             label.alignment = TextAnchor.MiddleCenter;
             label.raycastTarget = false;
-            arrow = MakeRect("Exit direction", panel);
-            arrow.anchorMin = arrow.anchorMax = new Vector2(.5f, 0f);
-            arrow.anchoredPosition = new Vector2(0, -26);
-            arrow.sizeDelta = new Vector2(24, 30);
-            var graphic = arrow.gameObject.AddComponent<PortalDirectionArrow>();
-            graphic.color = new Color(.8f, .5f, 1f);
-            graphic.raycastTarget = false;
+            for (int i = 0; i < arrows.Length; i++)
+            {
+                var slot = MakeRect("Choice", panel);
+                slot.anchorMin = slot.anchorMax = new Vector2(.5f, 0f);
+                slot.sizeDelta = new Vector2(148, 42);
+                var bg = slot.gameObject.AddComponent<Image>();
+                bg.color = backing.color;
+                bg.raycastTarget = false;
+                var arrow = arrows[i] = MakeRect("Direction", slot);
+                arrow.anchoredPosition = new Vector2(-51, 0);
+                arrow.sizeDelta = new Vector2(18, 24);
+                arrow.gameObject.AddComponent<PortalDirectionArrow>().raycastTarget = false;
+                var title = MakeRect("Destination", slot);
+                title.anchoredPosition = new Vector2(16, 0);
+                title.sizeDelta = new Vector2(104, 40);
+                var caption = captions[i] = title.gameObject.AddComponent<Text>();
+                caption.font = label.font;
+                caption.fontSize = 21;
+                caption.alignment = TextAnchor.MiddleCenter;
+                caption.raycastTarget = false;
+                var marker = MakeRect("Portal label", root.transform);
+                marker.sizeDelta = new Vector2(170, 34);
+                var text = markers[i] = marker.gameObject.AddComponent<Text>();
+                text.font = label.font;
+                text.fontSize = 23;
+                text.fontStyle = FontStyle.Bold;
+                text.alignment = TextAnchor.MiddleCenter;
+                text.raycastTarget = false;
+                var outline = marker.gameObject.AddComponent<Outline>();
+                outline.effectColor = new Color(.04f, .01f, .06f, 1f);
+                outline.effectDistance = new Vector2(2, -2);
+            }
+            returnLabel = Instantiate(markers[0], root.transform);
+            returnLabel.name = "Return portal label";
+            returnLabel.color = Color.cyan;
             root.SetActive(false);
         }
 
         private void LateUpdate()
         {
             bool visible = demo != null && demo.ShowPortalObjective && !FrontEndMenu.BlocksGameplay && Time.timeScale > 0f;
-            root.SetActive(visible);
+            if (root.activeSelf != visible) root.SetActive(visible);
             if (!visible) return;
             bool boss = demo.IsCurrentBossRoom;
             bool locked = demo.CurrentExitLocked;
@@ -65,25 +97,63 @@ namespace GravityRoguelike.UI
             // The boss health bar uses physical screen pixels; reserve its full height.
             float top = boss && demo.Boss != null && demo.Boss.EncounterActive ? 84f / canvas.scaleFactor : 20f;
             panel.anchoredPosition = new Vector2(0, -top);
-            string objective = demo.LevelComplete ? "Level abgeschlossen"
-                : locked ? boss ? "Besiege den Boss" : $"Noch {demo.RemainingRoomKills} Gegner"
-                : final ? "Ziel freigeschaltet" : "Portal geöffnet";
-            label.text = $"Raum {demo.CurrentRoomIndex + 1}/{ProceduralGameplayDemo.RoomCount}  |  {objective}";
-            label.color = locked ? new Color(1f, .55f, .5f) : new Color(.85f, .65f, 1f);
-            Camera camera = Camera.main;
-            bool showArrow = !locked && !demo.LevelComplete && camera != null;
-            arrow.gameObject.SetActive(showArrow);
-            if (!showArrow) return;
-            Vector3 from = camera.WorldToScreenPoint(demo.PlayerPosition);
-            Vector3 to = camera.WorldToScreenPoint(demo.CurrentExitPosition);
-            Vector2 direction = to - from;
-            if (from.z <= 0f || to.z <= 0f || direction.sqrMagnitude < 16f)
+            var type = demo.IsHardRoom ? EncounterType.Hard : demo.IsMerchantRoom ? EncounterType.Merchant
+                : boss ? EncounterType.Boss : EncounterType.Normal;
+            var state = (demo.CurrentRoomLabel, demo.RemainingRoomKills, locked, demo.LevelComplete, type);
+            if (lastObjective != state)
             {
-                arrow.gameObject.SetActive(false);
-                return;
+                lastObjective = state;
+                string objective = demo.LevelComplete ? "Level abgeschlossen"
+                    : locked ? boss ? "Besiege den Boss" : $"Noch {demo.RemainingRoomKills} Gegner"
+                    : final ? "Ziel freigeschaltet" : "Portal wählen [Y]";
+                string mode = demo.IsHardRoom ? " · Schwer" : demo.IsMerchantRoom ? " · Händler" : boss ? " · Boss" : "";
+                label.text = $"Raum {demo.CurrentRoomLabel}{mode}  |  {objective}";
+                label.color = locked ? new Color(1f, .55f, .5f) : new Color(.85f, .65f, 1f);
             }
-            // Project both points through the actual camera, including its smooth gravity rotation.
-            arrow.localRotation = Quaternion.Euler(0, 0, BearingAngle(direction));
+            Camera camera = Camera.main;
+            if (camera != null && demo.CurrentRoomIndex > 0 && !demo.LevelComplete)
+            {
+                var point = camera.WorldToScreenPoint(demo.ReturnPortal.transform.position);
+                returnLabel.enabled = point.z > 0 && camera.pixelRect.Contains(point);
+                returnLabel.text = demo.CanReturn ? "Zurück [Y]" : "Zurück";
+                float gap = camera.pixelHeight * .35f / camera.orthographicSize + 20f * canvas.scaleFactor;
+                returnLabel.transform.position = new Vector3(point.x, point.y + (point.y > Screen.height - gap - 110f * canvas.scaleFactor ? -gap : gap), 0);
+            }
+            else returnLabel.enabled = false;
+            int count = locked || demo.LevelComplete || camera == null ? 0 : final ? 1 : demo.ChoiceCount;
+            Vector3 from = count > 0 ? camera.WorldToScreenPoint(demo.PlayerPosition) : default;
+            for (int i = 0; i < arrows.Length; i++)
+            {
+                var arrow = arrows[i];
+                var slot = (RectTransform)arrow.parent;
+                if (slot.gameObject.activeSelf != (i < count)) slot.gameObject.SetActive(i < count);
+                if (i >= count)
+                {
+                    markers[i].enabled = false;
+                    continue;
+                }
+                slot.anchoredPosition = new Vector2((i - (count - 1) * .5f) * 156, -25);
+                Portal portal = final ? null : demo.Choice(i);
+                Color tint = final ? Color.green : portal.Tint;
+                bool near = !final && demo.CanChoose(i);
+                captions[i].text = final ? "Ziel" : portal.Caption;
+                captions[i].color = Color.Lerp(tint, Color.white, .35f);
+                slot.GetComponent<Image>().color = near ? Color.Lerp(Color.black, tint, .48f) : new Color(.06f, .025f, .09f, .9f);
+                arrow.GetComponent<PortalDirectionArrow>().color = tint;
+                Vector3 to = camera.WorldToScreenPoint(final ? demo.CurrentExitPosition : portal.transform.position);
+                var marker = markers[i];
+                marker.enabled = !final && to.z > 0 && camera.pixelRect.Contains(to);
+                if (marker.enabled)
+                {
+                    marker.color = captions[i].color;
+                    marker.text = near ? portal.Caption + " [Y]" : portal.Caption;
+                    float offset = camera.pixelHeight / (2f * camera.orthographicSize) + 22f * canvas.scaleFactor;
+                    marker.transform.position = new Vector3(to.x, to.y + (to.y > Screen.height - offset - 130f * canvas.scaleFactor ? -offset : offset), 0);
+                }
+                Vector2 direction = to - from;
+                arrow.gameObject.SetActive(from.z > 0 && to.z > 0 && direction.sqrMagnitude >= 16f);
+                arrow.localRotation = Quaternion.Euler(0, 0, BearingAngle(direction));
+            }
         }
 
         public static float BearingAngle(Vector2 screenDirection)

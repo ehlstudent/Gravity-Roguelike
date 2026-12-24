@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using GravityRoguelike.Items;
 using GravityRoguelike.World.Visuals;
+using GravityRoguelike.Economy;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Tilemaps;
@@ -27,20 +28,21 @@ namespace GravityRoguelike.World
         [SerializeField] private CosmicTilemapVisuals roomVisuals;
         [SerializeField] private EnemySpawner enemySpawner;
         [SerializeField] private RoomGrid enemyGrid;
-        [Tooltip("Optional boss in a seeded random room after the first. Its exit stays locked until defeat.")]
+        [Tooltip("Enable boss offers. Defeat the chosen boss to clear its room.")]
         [SerializeField] private VoidBatBoss bossPrefab;
         private VoidBatBoss boss;
-        private Vector2 bossSpawn;
+        private Portal returnPortal;
+        private CameraFollow2D roomCamera;
+        public Portal ReturnPortal => returnPortal;
+        public bool CanReturn => playing && CurrentRoomIndex > 0 && !LevelComplete && returnPortal.CanEnter(player);
         public VoidBatBoss Boss => boss;
 
         private bool externalRunFlow;
         private BoxCollider2D spawnFootprint;
-        private Vector2[] routeSpawns;
-        private GravityEndpointPlacementResult[] routeLegs;
         private int acceptedSeed;
 
-        public bool HasGeneratedMap => routeRooms != null;
-        public Vector2 StartSpawnPosition => HasGeneratedMap ? routeSpawns[0]
+        public bool HasGeneratedMap => current != null;
+        public Vector2 StartSpawnPosition => HasGeneratedMap ? options[0][0].Spawn
             : throw new InvalidOperationException("Generate a map before requesting its start spawn.");
         public event Action MapGenerated;
         private BoxCollider2D PlayerFootprint => externalRunFlow ? spawnFootprint : player.GetComponent<BoxCollider2D>();
@@ -52,6 +54,34 @@ namespace GravityRoguelike.World
             if (generating) throw new InvalidOperationException("Cannot change flow during generation.");
             externalRunFlow = true;
             spawnFootprint = footprint;
+        }
+
+        [SerializeField] private ShopPoolDefinition merchantPool;
+        private MerchantShopUI shop;
+        private RunEconomy economy;
+        private GravityRoguelike.Combat.Health boundHealth;
+        public MerchantStall CurrentStall => current?.Stall;
+        public bool TryGetLootBounds(Vector2 position,out Rect bounds)
+        {
+            if (CurrentRoom != null && CurrentRoom.Bounds.Contains((Vector2Int)map.WorldToCell(position)))
+            {
+                var room = CurrentRoom;
+                // Dropped coins belong on the playable side of the solid perimeter.
+                Vector2 min=map.CellToWorld((Vector3Int)(room.Bounds.min+Vector2Int.one));
+                Vector2 max=map.CellToWorld((Vector3Int)(room.Bounds.max-Vector2Int.one));
+                bounds=Rect.MinMaxRect(min.x,min.y,max.x,max.y);
+                return true;
+            }
+            bounds=default;
+            return false;
+        }
+
+        private void ResetEconomy()
+        {
+            if (boundHealth != null) boundHealth.Died -= EndRun;
+            boundHealth = null;
+            if (economy != null && RunEconomy.Current == economy) RunEconomy.End();
+            economy = null;
         }
 
         [Header("Fractured rooms")]
@@ -70,10 +100,11 @@ namespace GravityRoguelike.World
             fields.Clear();
         }
 
-        private void CreateFields(WorldData world)
+        // Cave rooms only: merchant rooms keep normal gravity so the stall and its straight exits stay valid.
+        private void CreateFields(IEnumerable<RoomData> rooms, int worldSeed)
         {
             ClearFields();
-            foreach (var room in world.Rooms)
+            foreach (var room in rooms)
             {
                 RectInt grid = room.Bounds;
                 Vector2 min = map.CellToWorld((Vector3Int)grid.min);
@@ -82,63 +113,99 @@ namespace GravityRoguelike.World
                 var field = new GameObject($"Room {room.Id} Gravity").AddComponent<RoomGravityField>();
                 field.transform.SetParent(transform, false);
                 field.Initialize(Rect.MinMaxRect(min.x, min.y, max.x, max.y), InitialField(room, RoomCount - 1),
-                    (min + max) * 0.5f, fracture, unchecked(world.Seed * 397 ^ room.Id * 7919 ^ 0x37ad51));
+                    (min + max) * 0.5f, fracture, unchecked(worldSeed * 397 ^ room.Id * 7919 ^ 0x37ad51));
                 fields.Add(room.Id, field);
             }
         }
 
-        private int InitialField(RoomData room, int slot) => RoomGravityField.SeedConfiguration(room.Seed, slot,
-            fracture.nonSouthChance.Evaluate(slot / (float)(RoomCount - 1)));
+        // The depth replaces the old fixed room slot: deeper rooms are more likely to start non-South.
+        private int InitialField(RoomData room, int depth) => RoomGravityField.SeedConfiguration(room.Seed, depth,
+            fracture.nonSouthChance.Evaluate(depth / (float)(RoomCount - 1)));
 
-        private bool generating;
-        private string status;
-        private ShowcaseRouteClearance clearance;
-        public const int RoomCount = 5;
-        public int BossRoomIndex { get; private set; } = -1;
-        private bool bossDefeated;
-        [SerializeField, Min(0)] private int requiredRoomKills = 5;
-        private readonly int[] roomKills = new int[RoomCount];
-        private readonly Dictionary<Enemy, int> enemyRooms = new Dictionary<Enemy, int>();
-        private readonly Portal[] exits = new Portal[RoomCount - 1];
-        private readonly SpriteRenderer[] arrivalMarkers = new SpriteRenderer[RoomCount - 1];
-        private readonly string[] roomTurns = new string[RoomCount];
-        private bool playing;
-        private RoomData[] routeRooms;
-
-        public int CurrentRoomIndex
+        // Class reselection starts a new run on the same validated layout, so every room starts as certified.
+        private void ResetFieldDirections()
         {
-            get
+            for (int depth = 0; depth < options.Length; depth++)
             {
-                int index = 0;
-                while (index < exits.Length && exits[index] != null && exits[index].Used) index++;
-                return index;
+                if (options[depth] == null) continue;
+                foreach (var option in options[depth])
+                    if (option != null && fields.TryGetValue(option.Room.Id, out var field))
+                        field.SetInitialDirections(InitialField(option.Room, depth));
             }
         }
-        public static int SelectBossRoom(int worldSeed) => new System.Random(worldSeed).Next(1, RoomCount);
-        public bool ShowPortalObjective => playing && player != null && player.isActiveAndEnabled;
-        public bool IsCurrentBossRoom => CurrentRoomIndex == BossRoomIndex;
-        public int RemainingRoomKills => Mathf.Max(0, requiredRoomKills - roomKills[CurrentRoomIndex]);
-        public bool LevelComplete => goal != null && goal.Complete;
-        public bool CurrentExitLocked => CurrentRoomIndex == RoomCount - 1 ? goal.Locked : exits[CurrentRoomIndex].Locked;
-        public Vector3 CurrentExitPosition => CurrentRoomIndex == RoomCount - 1 ? goal.transform.position : exits[CurrentRoomIndex].transform.position;
-        public Vector3 PlayerPosition => player.transform.position;
 
-        /// <summary>The existing one-way portal route determines the current generated room.</summary>
-        public RoomData CurrentRoom => routeRooms != null ? routeRooms[playing ? CurrentRoomIndex : 0] : null;
-
+        /// <summary>World bounds of any prepared room containing the position (used by projectiles).</summary>
         internal bool TryGetRoomBounds(Vector2 position, out Rect bounds)
         {
-            if (routeRooms != null)
-                foreach (var room in routeRooms)
+            foreach (var row in options)
+            {
+                if (row == null) continue;
+                foreach (var option in row)
                 {
-                    Vector2 min = map.CellToWorld((Vector3Int)room.Bounds.min);
-                    Vector2 max = map.CellToWorld((Vector3Int)room.Bounds.max);
-                    bounds = Rect.MinMaxRect(min.x,min.y,max.x,max.y);
+                    if (option == null) continue;
+                    Vector2 min = map.CellToWorld((Vector3Int)option.Room.Bounds.min);
+                    Vector2 max = map.CellToWorld((Vector3Int)option.Room.Bounds.max);
+                    bounds = Rect.MinMaxRect(min.x, min.y, max.x, max.y);
                     if (bounds.Contains(position)) return true;
                 }
+            }
             bounds = default;
             return false;
         }
+        private bool generating;
+        private string status;
+        private ShowcaseRouteClearance clearance;
+        public const int RoomCount = PortalRun.RoomCount;
+        [Tooltip("Relative weight when only one combat portal is offered.")]
+        [SerializeField, Min(1)] private int normalWeight = 60;
+        [Tooltip("Relative weight when only one combat portal is offered.")]
+        [SerializeField, Min(1)] private int hardWeight = 40;
+        [SerializeField, Min(0)] private int requiredRoomKills = 5;
+        [SerializeField, Min(0)] private int hardRoomKills = 7;
+
+        private sealed class RoomOption
+        {
+            public RoomData Room;
+            public EncounterType Type;
+            public Vector2 Spawn, BossSpawn;
+            public Vector2[] Exits;
+            public GravityEndpointPlacementResult Leg;
+            public MerchantStall Stall;
+            public Vector2 Departure;
+            public float Gravity;
+            public bool Visited, Defeated;
+            public int Kills;
+            public readonly HashSet<Enemy> Survivors = new HashSet<Enemy>();
+            public VoidBatBoss Boss;
+        }
+
+        private readonly RoomOption[][] options = new RoomOption[RoomCount][];
+        private readonly Portal[] exits = new Portal[PortalRun.MaxChoices];
+        private HashSet<Enemy> tracked => current.Survivors;
+        private PortalRun run;
+        private RoomOption current;
+        private int kills => current.Kills;
+        private bool bossDefeated => current.Defeated;
+        private bool playing;
+        public int CurrentRoomIndex => run?.Depth ?? 0;
+        public string CurrentRoomLabel => run?.RoomLabel;
+        public int BossPortalsOffered => run?.BossOffers ?? 0;
+        public int MerchantPortalsOffered => run?.MerchantOffers ?? 0;
+        public int ChoiceCount => run != null && run.Open ? run.Options(run.Depth).Count : 0;
+        public Portal Choice(int index) => exits[index];
+        public bool CanChoose(int index) => index >= 0 && index < ChoiceCount && exits[index].CanEnter(player);
+        public bool ShowPortalObjective => playing && player != null && player.isActiveAndEnabled;
+        public bool IsCurrentBossRoom => current?.Type == EncounterType.Boss;
+        public bool IsHardRoom => current?.Type == EncounterType.Hard;
+        public bool IsMerchantRoom => current?.Type == EncounterType.Merchant;
+        private int Quota(EncounterType type) => type == EncounterType.Hard ? Math.Max(requiredRoomKills, hardRoomKills) : requiredRoomKills;
+        public int RemainingRoomKills => current == null || IsMerchantRoom || IsCurrentBossRoom
+            ? 0 : Mathf.Max(0, Quota(current.Type) - kills);
+        public bool LevelComplete => goal != null && goal.Complete;
+        public bool CurrentExitLocked => CurrentRoomIndex == RoomCount - 1 ? goal.Locked : ChoiceCount == 0;
+        public Vector3 CurrentExitPosition => current.Exits[0];
+        public Vector3 PlayerPosition => player.transform.position;
+        public RoomData CurrentRoom => current?.Room;
 
         /// <summary>Converts the room's grid bounds to a world-space centre, including Grid scale.</summary>
         public bool TryGetCurrentRoomWorldPosition(out Vector2 position)
@@ -160,26 +227,72 @@ namespace GravityRoguelike.World
             if (!externalRunFlow) StartCoroutine(GenerateMap());
         }
 
+        private UnityEngine.InputSystem.Controls.KeyControl portalKey;
+        private string keyboardLayout;
+
+        private bool PortalKeyPressed()
+        {
+            if (Gamepad.current?.buttonNorth.wasPressedThisFrame == true) return true;
+            var keyboard = Keyboard.current;
+            if (keyboard == null) return false;
+            // Resolve the printed Y on both QWERTZ and QWERTY keyboards.
+            if (portalKey == null || portalKey.device != keyboard || keyboardLayout != keyboard.keyboardLayout)
+            {
+                keyboardLayout = keyboard.keyboardLayout;
+                portalKey = keyboard.FindKeyOnCurrentKeyboardLayout("y") ?? keyboard.yKey;
+            }
+            return portalKey.wasPressedThisFrame;
+        }
+
         private void Update()
         {
-            if (playing && boss != null && CurrentRoomIndex == BossRoomIndex) boss.ActivateEncounter();
-            if (!externalRunFlow && !generating && Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
+            // Explicit confirmation lets players walk through a nearer portal to choose another.
+            if (playing && (CurrentRoomIndex > 0 || ChoiceCount > 0) && PortalKeyPressed() && TryUsePortal()) return;
+            if (!MerchantShopUI.BlocksInput && !externalRunFlow && !generating && Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
                 StartCoroutine(GenerateMap());
         }
 
-        /// <summary>Runs the unchanged seeded placement/HDPCG pipeline; completes before MapGenerated fires.</summary>
+        public bool TryUsePortal()
+        {
+            if (!playing || LevelComplete || Time.timeScale <= 0f || MerchantShopUI.BlocksInput ||
+                GravityRoguelike.UI.FrontEndMenu.BlocksGameplay) return false;
+            if (CanReturn && run.Back())
+            {
+                var previous = options[run.Depth][run.CurrentOption];
+                PauseRoom();
+                returnPortal.Travel(player, previous.Gravity);
+                EnterRoom(previous);
+                return true;
+            }
+            for (int i = 0; i < ChoiceCount; i++)
+            {
+                if (!CanChoose(i) || !run.Choose(i)) continue;
+                current.Departure = player.GetComponent<Rigidbody2D>().position;
+                current.Gravity = GravityRotator.Instance.GravityAngle;
+                PauseRoom();
+                exits[i].Travel(player);
+                EnterRoom(options[run.Depth][i]);
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>Prepare all possible destinations before the character selection screen.</summary>
         public IEnumerator GenerateMap()
         {
             if (generating) throw new InvalidOperationException("Map generation is already running.");
             GravityRoguelike.Combat.ProjectileMotion.ClearRoom(gameObject.scene);
             if (roomVisuals != null) roomVisuals.BindTo(map);
+            EndRun();
+            ClearEncounter();
+            foreach (var row in options)
+                if (row != null)
+                    foreach (var option in row)
+                        if (option?.Stall != null) Destroy(option.Stall.gameObject);
+            Array.Clear(options, 0, options.Length);
             generating = true;
+            current = null;
             ClearFields();
-            ClearRoomKills();
-            ClearBoss();
-            playing = false;
-            routeRooms = null;
-            if (enemySpawner != null) enemySpawner.Clear();
             if (roomVisuals != null) roomVisuals.SetDecorationExclusions();
             if (player != null) player.gameObject.SetActive(false);
             portal.gameObject.SetActive(false);
@@ -188,8 +301,13 @@ namespace GravityRoguelike.World
             for (int i = 1; i < exits.Length; i++)
                 if (exits[i] == null) exits[i] = Instantiate(portal, portal.transform.parent);
             foreach (var exit in exits) exit.gameObject.SetActive(false);
-            foreach (var marker in arrivalMarkers)
-                if (marker != null) marker.enabled = false;
+            if (returnPortal == null)
+            {
+                returnPortal = Instantiate(portal, portal.transform.parent);
+                returnPortal.name = "Return Portal";
+                returnPortal.transform.localScale *= .6f;
+            }
+            returnPortal.gameObject.SetActive(false);
             goal.ResetGoal();
             var gravity = GravityRotator.Instance;
             if (gravity != null)
@@ -224,7 +342,7 @@ namespace GravityRoguelike.World
                         throw new InvalidOperationException("Check the placement budgets, rotation range, distance and Ground layer.");
                     if (TryWorld(candidate, out reason))
                     {
-                        status = $"Seed {candidate}  |  Five gravity routes checked";
+                        status = $"Seed {candidate}  |  Portal routes checked";
                         Debug.Log($"Showcase accepted: input {initial}, seed {candidate}, attempt {attempt + 1}. "
                             + $"Limits: rotations {MinRequiredGravityRotations}-{MaxRequiredGravityRotations}, "
                             + $"distance {MinStartGoalDistance}, evaluations {MaxPlacementEvaluations}.", this);
@@ -252,102 +370,211 @@ namespace GravityRoguelike.World
 
         private bool TryWorld(int candidate, out string reason)
         {
-            var world = RoomPlacementGenerator.Generate(new RectInt(0, 0, 120, 80), candidate,
-                10, 18, 32, 14, 24, 3, 500).World;
-            if (fracturedGravity) CreateFields(world);
-            var rooms = new List<RoomData>();
-            foreach (var room in world.Rooms)
+            run = new PortalRun(candidate, normalWeight, hardWeight, merchantPool != null, bossPrefab != null);
+            var placement = RoomPlacementGenerator.Generate(new RectInt(0, 0, 240, 180), candidate,
+                42, 18, 32, 14, 24, 3, 1400).World;
+            var world = new WorldData(placement.Bounds, placement.Seed);
+            var shops = new Queue<RoomData>();
+            var caves = new Queue<RoomData>();
+            foreach (var room in placement.Rooms)
             {
-                RoomNoiseGenerator.Generate(room, 0.45f);
+                if (merchantPool != null && shops.Count < 3)
+                {
+                    MerchantRoomTemplate.Build(room);
+                    world.AddRoom(room);
+                    shops.Enqueue(room);
+                    continue;
+                }
+                RoomNoiseGenerator.Generate(room, .45f);
                 RoomCellularAutomata.ApplyIterations(room, 5, 2);
-                if (RoomRegionCleanup.Clean(room).Succeeded) rooms.Add(room);
+                if (!RoomRegionCleanup.Clean(room).Succeeded) continue;
+                caves.Enqueue(room);
+                world.AddRoom(room);
+                // Later candidates cannot be dequeued within the evaluation budget.
+                if (caves.Count >= maxRoomPairEvaluations) break;
             }
+            if (fracturedGravity) CreateFields(new List<RoomData>(caves), world.Seed);
             if (roomVisuals != null) roomVisuals.SetDecorationSeed(world.Seed);
             roomRenderer.RenderWorld(world);
             map.GetComponent<TilemapCollider2D>().ProcessTilemapChanges();
             Physics2D.SyncTransforms();
-
             using var replay = fracturedGravity ? new SectionRouteReplay(map, PlayerFootprint) : null;
-            var order = new System.Random(candidate);
-            for (int i = rooms.Count - 1; i > 0; i--)
-            {
-                int j = order.Next(i + 1);
-                (rooms[i], rooms[j]) = (rooms[j], rooms[i]);
-            }
-            var portalLegs = new Dictionary<int, GravityEndpointPlacementResult>();
-            var goalLegs = new Dictionary<int, GravityEndpointPlacementResult>();
+
+            reason = "Not enough rooms with safe entries, reachable exits and encounter space.";
             int evaluations = 0;
-            reason = "Not enough valid rooms with routes, opponents and boss space within the generation budget.";
-            BossRoomIndex = bossPrefab == null ? -1 : SelectBossRoom(candidate);
-            var selected = new RoomData[RoomCount];
-            var legs = new GravityEndpointPlacementResult[RoomCount];
-            var spawns = new Vector2[RoomCount];
-            var used = new HashSet<int>();
-            var playerBox = PlayerFootprint;
-            for (int slot = 0; slot < RoomCount; slot++)
-            {
-                foreach (var room in rooms)
-                {
-                    if (used.Contains(room.Id)) continue;
-                    if (evaluations++ >= maxRoomPairEvaluations) return false;
-                    bool final = slot == RoomCount - 1;
-                    if (fracturedGravity)
-                    {
-                        if (!fields.TryGetValue(room.Id, out var field)) continue;
-                        field.SetInitialDirections(InitialField(room, slot));
-                    }
-                    var marker = final ? goal.GetComponent<BoxCollider2D>() : portal.GetComponent<BoxCollider2D>();
-                    var leg = fracturedGravity
-                        ? SectionRouteSearch.Find(room, fields[room.Id], playerBox, marker, clearance, replay,
-                            MinRequiredGravityRotations, MaxRequiredGravityRotations, MinStartGoalDistance, MaxPlacementEvaluations)
-                        : FindLeg(room, marker, final ? goalLegs : portalLegs);
-                    if (!leg.Succeeded || !clearance.TryGroundedSpawn(room, leg.Start.Value, playerBox, out spawns[slot])) continue;
-                    if (slot == BossRoomIndex)
-                    {
-                        if (!TryBossSpawn(room, leg, spawns[slot], out bossSpawn)) continue;
-                    }
-                    else if (requiredRoomKills > 0 && (enemySpawner == null || enemyGrid == null ||
-                        enemySpawner.PlannedCount(enemyGrid, room.Bounds, spawns[slot], clearance.Center(room, leg.Goal.Value),
-                            unchecked(candidate * 31 + room.Seed)) < requiredRoomKills)) continue;
-                    selected[slot] = room;
-                    legs[slot] = leg;
-                    used.Add(room.Id);
-                    break;
-                }
-                if (selected[slot] == null) return false;
-            }
             var exclusions = new List<Bounds>();
-            for (int i = 0; i < exits.Length; i++)
+            for (int depth = 0; depth < RoomCount; depth++)
             {
-                exits[i].transform.position = clearance.Center(selected[i], legs[i].Goal.Value);
-                exits[i].SetSameSceneArrival(spawns[i + 1]);
-                ShowArrivalMarker(i, spawns[i + 1]);
-                exclusions.Add(SpawnBounds(exits[i].GetComponent<BoxCollider2D>(), exits[i].transform.position));
+                var incoming = depth == 0 ? null : run.Options(depth - 1);
+                var choices = new RoomOption[incoming?.Count ?? 1];
+                options[depth] = choices;
+                for (int i = 0; i < choices.Length; i++)
+                {
+                    var type = incoming == null ? EncounterType.Normal : incoming[i];
+                    bool merchant = type == EncounterType.Merchant;
+                    var pool = merchant ? shops : caves;
+                    int count = pool.Count;
+                    while (count-- > 0)
+                    {
+                        if (!merchant && ++evaluations > maxRoomPairEvaluations) return false;
+                        var room = pool.Dequeue();
+                        var option = PrepareRoom(room, type, depth, candidate, replay);
+                        if (option == null)
+                        {
+                            if (!merchant) pool.Enqueue(room);
+                            continue;
+                        }
+                        choices[i] = option;
+                        var landing = SpawnBounds(PlayerFootprint, option.Spawn);
+                        if (!merchant) landing.Expand(new Vector3(2f, 1f, 0f));
+                        exclusions.Add(landing);
+                        foreach (var pos in option.Exits)
+                            exclusions.Add(SpawnBounds(ExitBox(depth), pos));
+                        break;
+                    }
+                    if (choices[i] == null) return false;
+                }
             }
-            goal.transform.position = clearance.Center(selected[RoomCount - 1], legs[RoomCount - 1].Goal.Value);
-            exclusions.Add(SpawnBounds(goal.GetComponent<BoxCollider2D>(), goal.transform.position));
-            for (int i = 0; i < RoomCount; i++)
+
+            foreach (var row in options)
+            foreach (var option in row)
             {
-                var room = selected[i];
-                var leg = legs[i];
-                roomTurns[i] = leg.SectionTurnKeys ?? TurnKeys(leg);
-                if (fracturedGravity) fields[room.Id].SetEntry(spawns[i]);
-                exclusions.Add(SpawnBounds(playerBox, spawns[i]));
-                if (itemSpawner != null)
-                    itemSpawner.SpawnInRoom(room, leg.Start.Value, leg.Goal.Value,
-                        unchecked(candidate * 31 + room.Seed), cell => clearance.Center(room, cell), leg.RestingCosts);
+                var room = option.Room;
+                if (fields.TryGetValue(room.Id, out var field)) field.SetEntry(option.Spawn);
+                if (option.Type == EncounterType.Merchant)
+                {
+                    Vector2 floor = map.CellToWorld((Vector3Int)room.LocalToWorld(
+                        new Vector2Int(room.Width / 2, option.Leg.Start.Value.y)));
+                    option.Stall = MerchantStall.Create(transform, floor, merchantPool);
+                    var shopBounds = MerchantRoomTemplate.Bounds(room);
+                    Vector3 min = map.CellToWorld((Vector3Int)room.LocalToWorld(shopBounds.min + Vector2Int.one));
+                    Vector3 max = map.CellToWorld((Vector3Int)room.LocalToWorld(shopBounds.max - Vector2Int.one));
+                    exclusions.Add(new Bounds((min + max) * .5f, max - min));
+                }
+                else if (itemSpawner != null)
+                {
+                    var loot = itemSpawner.SpawnInRoom(room, option.Leg.Start.Value, option.Leg.Goal.Value,
+                        unchecked(candidate * 31 + room.Seed), cell => clearance.Center(room, cell), option.Leg.RestingCosts);
+                    foreach (var item in loot)
+                        exclusions.Add(new Bounds(clearance.Center(room, item.Cell), Vector3.one));
+                }
             }
             if (roomVisuals != null) roomVisuals.SetDecorationExclusions(exclusions.ToArray());
-            if (fracturedGravity)
-                foreach (var field in fields.Values)
-                    field.gameObject.AddComponent<SectionGravityDisplay>().Initialize(field, sectionFlowMaterial);
-            routeRooms = selected;
-            routeSpawns = spawns;
-            routeLegs = legs;
+            if (fracturedGravity) KeepUsedFields();
+            current = options[0][0];
             acceptedSeed = candidate;
+            if (merchantPool != null)
+            {
+                RunEconomy.Begin(merchantPool, candidate);
+                economy = RunEconomy.Current;
+                if (shop == null) shop = gameObject.AddComponent<MerchantShopUI>();
+                shop.Bind(this, economy);
+            }
             if (!externalRunFlow) BeginPlay(player);
             return true;
         }
+
+        private BoxCollider2D ExitBox(int depth) => depth == RoomCount - 1
+            ? goal.GetComponent<BoxCollider2D>() : portal.GetComponent<BoxCollider2D>();
+
+        private RoomOption PrepareRoom(RoomData room, EncounterType type, int depth, int candidate, SectionRouteReplay replay)
+        {
+            var box = PlayerFootprint;
+            var marker = ExitBox(depth);
+            int count = Math.Max(1, run.Options(depth).Count);
+            var option = new RoomOption { Room = room, Type = type, Exits = new Vector2[count] };
+            if (type == EncounterType.Merchant)
+            {
+                var bounds = MerchantRoomTemplate.Bounds(room);
+                var start = bounds.min + new Vector2Int(2, 1);
+                if (!clearance.TryGroundedSpawn(room, start, box, out option.Spawn)) return null;
+                for (int i = 0; i < count; i++)
+                {
+                    var end = new Vector2Int(bounds.xMax - 2 - 2 * i, start.y);
+                    var path = new[] { new PlayerState(start, GravityDirection.Down), new PlayerState(end, GravityDirection.Down) };
+                    if (!clearance.Accept(room, path, box, marker)) return null;
+                    option.Exits[i] = clearance.Center(room, end);
+                    option.Leg = new GravityEndpointPlacementResult { Start = start, Goal = end, Path = path };
+                }
+                return option;
+            }
+
+            GravityEndpointPlacementResult leg;
+            if (fracturedGravity)
+            {
+                if (!fields.TryGetValue(room.Id, out var field)) return null;
+                field.SetInitialDirections(InitialField(room, depth));
+                // Finds the start and all `count` exits at once; every exit route is replayed physically.
+                leg = SectionRouteSearch.Find(room, field, box, marker, clearance, replay, MinRequiredGravityRotations,
+                    MaxRequiredGravityRotations, MinStartGoalDistance, MaxPlacementEvaluations, count);
+            }
+            else
+                leg = GravityEndpointPlacement.Find(room, GravityDirection.Down, MinRequiredGravityRotations,
+                    MaxRequiredGravityRotations, MinStartGoalDistance, MaxPlacementEvaluations,
+                    route => clearance.Accept(room, route.Path, box, marker), new System.Random(room.Seed),
+                    cell => clearance.TryGroundedSpawn(room, cell, box, out _));
+            if (!leg.Succeeded || !clearance.TryGroundedSpawn(room, leg.Start.Value, box, out option.Spawn)) return null;
+            option.Leg = leg;
+            option.Exits[0] = clearance.Center(room, leg.Goal.Value);
+            if (type == EncounterType.Boss)
+            {
+                if (!TryBossSpawn(room, leg, option.Spawn, out option.BossSpawn)) return null;
+            }
+            else if (Quota(type) > 0 && (enemySpawner == null || enemyGrid == null ||
+                enemySpawner.PlannedCount(enemyGrid, room.Bounds, option.Spawn, option.Exits[0],
+                    unchecked(candidate * 31 + room.Seed)) < Quota(type))) return null;
+
+            if (count == 1) return option;
+            if (fracturedGravity)
+            {
+                var alternatives = leg.AlternativeGoals;
+                if (alternatives == null || alternatives.Count < count - 1) return null;
+                for (int i = 1; i < count; i++) option.Exits[i] = clearance.Center(room, alternatives[i - 1]);
+                return option;
+            }
+            // Each alternative needs its own gravity path and physical clearance.
+            var routes = leg.Routes;
+            leg.Routes = null;
+            var cells = new List<Vector2Int>(routes.RestingCosts.Keys);
+            cells.Sort((a, b) => a.y == b.y ? a.x.CompareTo(b.x) : a.y.CompareTo(b.y));
+            int placed = 1;
+            foreach (var cell in cells)
+            {
+                if ((cell - leg.Start.Value).sqrMagnitude < 9 || routes.RestingCosts[cell] > MaxRequiredGravityRotations) continue;
+                Vector2 pos = clearance.Center(room, cell);
+                bool spaced = true;
+                for (int j = 0; j < placed; j++)
+                    if ((pos - option.Exits[j]).sqrMagnitude < 16f) spaced = false;
+                if (!spaced) continue;
+                var path = GravityReachabilitySearch.BuildPath(routes.FirstArrival[cell].state, routes.Parents);
+                if (!clearance.Accept(room, path, box, marker)) continue;
+                option.Exits[placed++] = pos;
+                if (placed == count) return option;
+            }
+            return null;
+        }
+
+        // Only rooms on the run keep their field (and flow display); unused candidates are removed.
+        private void KeepUsedFields()
+        {
+            var used = new HashSet<int>();
+            foreach (var row in options)
+                foreach (var option in row)
+                    if (option.Type != EncounterType.Merchant) used.Add(option.Room.Id);
+            foreach (int id in new List<int>(fields.Keys))
+            {
+                var field = fields[id];
+                if (used.Contains(id))
+                {
+                    field.gameObject.AddComponent<SectionGravityDisplay>().Initialize(field, sectionFlowMaterial);
+                    continue;
+                }
+                field.gameObject.SetActive(false);
+                Destroy(field.gameObject);
+                fields.Remove(id);
+            }
+        }
+
         // A prefab collider has no live physics bounds; use its authored geometry for visual exclusions.
         private static Bounds SpawnBounds(BoxCollider2D box, Vector2 position)
         {
@@ -364,9 +591,9 @@ namespace GravityRoguelike.World
             if (playing) throw new InvalidOperationException("A run is already playing.");
             player = instance;
             var body = player.GetComponent<Rigidbody2D>();
-            player.transform.SetPositionAndRotation(routeSpawns[0], Quaternion.identity);
+            player.transform.SetPositionAndRotation(options[0][0].Spawn, Quaternion.identity);
             player.gameObject.SetActive(true);
-            body.position = routeSpawns[0];
+            body.position = options[0][0].Spawn;
             body.rotation = 0;
             body.linearVelocity = Vector2.zero;
             body.angularVelocity = 0;
@@ -374,52 +601,163 @@ namespace GravityRoguelike.World
             if (gravity == null) gravity = new GameObject("Gravity Rotator (auto)").AddComponent<GravityRotator>();
             gravity.BindPlayer(player);
             gravity.enabled = true;
-            ClearRoomKills();
-            bossDefeated = false;
-            for (int i = 0; i < exits.Length; i++) exits[i].SetSameSceneArrival(routeSpawns[i + 1]);
-            goal.ResetGoal();
-            ClearBoss();
-            if (bossPrefab != null)
+            if (economy != null)
             {
-                boss = Instantiate(bossPrefab, bossSpawn, Quaternion.identity);
-                boss.Configure(enemyGrid, player.transform, routeRooms[BossRoomIndex].Bounds);
-                boss.Died += OnBossDied;
+                var choice = GravityRoguelike.Run.SelectedClass.Current;
+                economy.Bind(player,choice != null ? choice : merchantPool.ClassFor(player));
             }
-            foreach (var exit in exits) exit.gameObject.SetActive(true);
-            for (int i = 0; i < RoomCount; i++) UpdateRoomExit(i);
-            goal.gameObject.SetActive(true);
-            Physics2D.SyncTransforms();
-            int spawnedEnemies = 0;
-            for (int i = 0; i < routeRooms.Length; i++)
-            {
-                int roomIndex = i;
-                if (enemySpawner != null && enemyGrid != null && i != BossRoomIndex)
-                    spawnedEnemies += enemySpawner.SpawnInRoom(enemyGrid, player.transform, routeRooms[i].Bounds,
-                        routeSpawns[i], clearance.Center(routeRooms[i], routeLegs[i].Goal.Value),
-                        unchecked(acceptedSeed * 31 + routeRooms[i].Seed), enemy =>
-                        {
-                            enemyRooms.Add(enemy, roomIndex);
-                            enemy.Died += OnRoomEnemyDied;
-                        });
-            }
+            boundHealth = player.GetComponent<GravityRoguelike.Combat.Health>();
+            if (boundHealth != null) boundHealth.Died += EndRun;
+            run.Reset();
+            var mainCamera = Camera.main;
+            roomCamera = mainCamera != null ? mainCamera.GetComponent<CameraFollow2D>() : null;
             playing = true;
-            if (enemySpawner != null) Debug.Log($"Spawned {spawnedEnemies} enemies across five rooms. Boss room: {BossRoomIndex + 1}.", this);
+            EnterRoom(options[0][0]);
+        }
+
+        private void EnterRoom(RoomOption room)
+        {
+            foreach (var exit in exits) exit.gameObject.SetActive(false);
+            current = room;
+            if (enemyGrid != null) enemyGrid.ActiveRoom = room.Room.Bounds;
+            if (roomVisuals != null) roomVisuals.SetVisibleRoom(room.Room.Bounds);
+            routeHint = IsMerchantRoom ? "" : "\nRoute to first exit: " + (room.Leg.SectionTurnKeys ?? TurnKeys(room.Leg));
+            boss = room.Boss;
+            int depth = CurrentRoomIndex;
+            bool final = depth == RoomCount - 1;
+            goal.gameObject.SetActive(final);
+            if (final)
+            {
+                goal.transform.position = room.Exits[0];
+                goal.ResetGoal();
+            }
+            if (depth > 0)
+            {
+                returnPortal.transform.position = room.Spawn;
+                returnPortal.PrepareChoice(EncounterType.Normal, options[depth - 1][run.PreviousOption].Departure);
+                returnPortal.GetComponent<SpriteRenderer>().color = Color.cyan;
+            }
+            returnPortal.gameObject.SetActive(depth > 0);
+            economy?.Enter(depth, IsMerchantRoom);
+            if (IsMerchantRoom) shop.Arrive();
+            else if (room.Visited)
+            {
+                foreach (var enemy in tracked)
+                    if (enemy != null) enemy.gameObject.SetActive(true);
+                if (boss != null && !bossDefeated) boss.gameObject.SetActive(true);
+            }
+            else if (IsCurrentBossRoom)
+            {
+                room.Boss = boss = Instantiate(bossPrefab, room.BossSpawn, Quaternion.identity);
+                boss.Configure(enemyGrid, player.transform, room.Room.Bounds);
+                boss.Died += OnBossDied;
+                boss.ActivateEncounter();
+            }
+            else if (enemySpawner != null && enemyGrid != null)
+            {
+                enemySpawner.SpawnInRoom(enemyGrid, player.transform, room.Room.Bounds, room.Spawn, room.Exits[0],
+                    unchecked(acceptedSeed * 31 + room.Room.Seed), enemy =>
+                    {
+                        tracked.Add(enemy);
+                        enemy.Died += OnRoomEnemyDied;
+                    });
+            }
+            room.Visited = true;
+            UpdateRoomExit();
+
+            if (roomCamera == null) return;
+            RectInt cells = room.Room.Bounds;
+            if (IsMerchantRoom)
+            {
+                cells = MerchantRoomTemplate.Bounds(room.Room);
+                cells.position += room.Room.Bounds.min;
+            }
+            Vector2 min = map.CellToWorld((Vector3Int)cells.min);
+            Vector2 max = map.CellToWorld((Vector3Int)cells.max);
+            roomCamera.FrameRoom(new Rect(min, max - min), depth > 0);
+        }
+
+        private void UpdateRoomExit()
+        {
+            if (!playing) return;
+            bool locked = IsCurrentBossRoom ? !bossDefeated : !IsMerchantRoom && RemainingRoomKills > 0;
+            if (CurrentRoomIndex == RoomCount - 1)
+            {
+                goal.SetLocked(locked);
+                return;
+            }
+            if (locked || !run.Reveal()) return;
+            for (int i = 0; i < ChoiceCount; i++)
+            {
+                var next = options[CurrentRoomIndex + 1][i];
+                exits[i].transform.position = current.Exits[i];
+                exits[i].PrepareChoice(next.Type, next.Spawn);
+                exits[i].gameObject.SetActive(true);
+            }
+        }
+
+        private static void PauseEnemy(Enemy enemy)
+        {
+            if (enemy == null) return;
+            enemy.GetComponent<GravityRoguelike.Combat.Health>().PauseEncounter();
+            enemy.gameObject.SetActive(false);
+        }
+
+        private void PauseRoom()
+        {
+            foreach (var enemy in tracked) PauseEnemy(enemy);
+            if (!bossDefeated) PauseEnemy(boss);
+        }
+
+        private void ClearEncounter()
+        {
+            if (enemyGrid != null) enemyGrid.ActiveRoom = null;
+            if (roomVisuals != null) roomVisuals.SetVisibleRoom(null);
+            if (roomCamera != null) roomCamera.ClearRoom();
+            foreach (var row in options)
+            {
+                if (row == null) continue;
+                foreach (var room in row)
+                {
+                    if (room == null) continue;
+                    foreach (var enemy in room.Survivors)
+                        if (enemy != null) enemy.Died -= OnRoomEnemyDied;
+                    room.Survivors.Clear();
+                    room.Kills = 0;
+                    room.Visited = room.Defeated = false;
+                    if (room.Boss == null) continue;
+                    room.Boss.Died -= OnBossDied;
+                    room.Boss.gameObject.SetActive(false);
+                    Destroy(room.Boss.gameObject);
+                    room.Boss = null;
+                }
+            }
+            boss = null;
+            if (enemySpawner != null) enemySpawner.Clear();
+            if (returnPortal != null) returnPortal.gameObject.SetActive(false);
+            foreach (var exit in exits) if (exit != null) exit.gameObject.SetActive(false);
+        }
+
+        private void EndRun()
+        {
+            playing = false;
+            if (returnPortal != null) returnPortal.gameObject.SetActive(false);
+            run?.Reset();
+            foreach (var exit in exits) if (exit != null) exit.gameObject.SetActive(false);
+            ResetEconomy();
         }
 
         /// <summary>Defer player-dependent objects while keeping the accepted map and its start spawn intact.</summary>
         public void SuspendPlay()
         {
             GravityRoguelike.Combat.ProjectileMotion.ClearRoom(gameObject.scene);
-            // Class reselection starts a new run on the same validated room layout.
-            if (playing && externalRunFlow && fracturedGravity)
-                for (int i = 0; i < routeRooms.Length; i++)
-                    fields[routeRooms[i].Id].SetInitialDirections(InitialField(routeRooms[i], i));
-            ClearRoomKills();
-            ClearBoss();
+            if (playing && externalRunFlow && fracturedGravity) ResetFieldDirections();
+            if (boundHealth != null) boundHealth.Died -= EndRun;
+            boundHealth = null;
+            ClearEncounter();
+            run?.Reset();
+            current = options[0]?[0];
             playing = false;
-            if (enemySpawner != null) enemySpawner.Clear();
-            portal.gameObject.SetActive(false);
-            foreach (var exit in exits) if (exit != null) exit.gameObject.SetActive(false);
             goal.gameObject.SetActive(false);
             if (player != null) player.gameObject.SetActive(false);
             player = null;
@@ -449,99 +787,55 @@ namespace GravityRoguelike.World
         private void OnBossDied(Enemy defeated)
         {
             if (defeated != boss) return;
-            bossDefeated = true;
-            UpdateRoomExit(BossRoomIndex);
+            current.Defeated = true;
+            UpdateRoomExit();
         }
 
         private void OnRoomEnemyDied(Enemy defeated)
         {
-            if (!enemyRooms.TryGetValue(defeated, out int index)) return;
+            if (!tracked.Remove(defeated)) return;
             defeated.Died -= OnRoomEnemyDied;
-            enemyRooms.Remove(defeated);
-            roomKills[index]++;
-            UpdateRoomExit(index);
+            current.Kills++;
+            UpdateRoomExit();
         }
 
-        private void UpdateRoomExit(int index)
+        private void OnDestroy()
         {
-            bool locked = index == BossRoomIndex ? !bossDefeated : roomKills[index] < requiredRoomKills;
-            if (index == RoomCount - 1) goal.SetLocked(locked);
-            else exits[index].SetLocked(locked);
-        }
-
-        private void ClearRoomKills()
-        {
-            foreach (var entry in enemyRooms)
-                if (entry.Key != null) entry.Key.Died -= OnRoomEnemyDied;
-            enemyRooms.Clear();
-            Array.Clear(roomKills, 0, roomKills.Length);
-        }
-
-        private void OnDestroy() => ClearRoomKills();
-
-        private void ClearBoss()
-        {
-            if (boss == null) return;
-            boss.Died -= OnBossDied;
-            boss.gameObject.SetActive(false);
-            Destroy(boss.gameObject);
-            boss = null;
-        }
-
-        private GravityEndpointPlacementResult FindLeg(RoomData room, BoxCollider2D marker,
-            Dictionary<int, GravityEndpointPlacementResult> cache)
-        {
-            if (cache.TryGetValue(room.Id, out var result)) return result;
-            var box = PlayerFootprint;
-            result = GravityEndpointPlacement.Find(room, GravityDirection.Down, MinRequiredGravityRotations,
-                MaxRequiredGravityRotations, MinStartGoalDistance, MaxPlacementEvaluations,
-                route => clearance.Accept(room, route.Path, box, marker), new System.Random(room.Seed),
-                cell => clearance.TryGroundedSpawn(room, cell, box, out _));
-            cache.Add(room.Id, result);
-            return result;
-        }
-
-        private void ShowArrivalMarker(int index, Vector2 arrival)
-        {
-            var arrivalMarker = arrivalMarkers[index];
-            if (arrivalMarker == null)
+            if (roomCamera != null) roomCamera.ClearRoom();
+            foreach (var row in options)
             {
-                var entrance = portal.GetComponent<SpriteRenderer>();
-                arrivalMarker = new GameObject("Portal Exit").AddComponent<SpriteRenderer>();
-                arrivalMarkers[index] = arrivalMarker;
-                arrivalMarker.transform.SetParent(transform, true);
-                arrivalMarker.sprite = entrance.sprite;
-                arrivalMarker.sharedMaterial = entrance.sharedMaterial;
-                arrivalMarker.drawMode = entrance.drawMode;
-                arrivalMarker.size = entrance.size;
-                arrivalMarker.sortingLayerID = entrance.sortingLayerID;
-                arrivalMarker.sortingOrder = entrance.sortingOrder;
-                // Arrival markers are decorative, never locked by the previous room's gate.
-                arrivalMarker.color = new Color(.7f, .25f, 1f, .6f);
-                arrivalMarker.transform.localScale = portal.transform.lossyScale * 0.6f;
+                if (row == null) continue;
+                foreach (var room in row)
+                {
+                    if (room == null) continue;
+                    foreach (var enemy in room.Survivors)
+                        if (enemy != null) enemy.Died -= OnRoomEnemyDied;
+                    if (room.Boss != null) room.Boss.Died -= OnBossDied;
+                }
             }
-            arrivalMarker.transform.SetPositionAndRotation(arrival, portal.transform.rotation);
-            arrivalMarker.enabled = true;
+            ResetEconomy();
         }
+
+        private string routeHint;
 
         private void OnGUI()
         {
+            if (Event.current.type != EventType.Repaint) return;
             if (GravityRoguelike.UI.FrontEndMenu.BlocksGameplay) return;
             if (externalRunFlow && !playing) return;
             string stage = "";
             if (playing)
             {
                 int index = CurrentRoomIndex;
-                bool isBossRoom = index == BossRoomIndex;
-                string objective = isBossRoom && !bossDefeated ? "Defeat the Void Bat"
-                    : !isBossRoom && roomKills[index] < requiredRoomKills ? $"Enemies defeated: {roomKills[index]}/{requiredRoomKills}"
-                    : index == RoomCount - 1 ? "Reach the green goal" : "Reach the purple portal";
-                stage = goal.Complete ? "LEVEL COMPLETE" : $"Room {index + 1}/{RoomCount}{(isBossRoom ? " — BOSS ROOM" : "")}: {objective}";
-                if (!goal.Complete) stage += "\nRoute from entry: " + roomTurns[index];
+                string objective = IsMerchantRoom ? "Trade or choose a portal" : IsCurrentBossRoom && !bossDefeated ? "Defeat the Void Bat"
+                    : CurrentExitLocked ? $"Enemies defeated: {kills}/{Quota(current.Type)}"
+                    : index == RoomCount - 1 ? "Reach the green goal" : "Choose a portal with Y";
+                stage = goal.Complete ? "LEVEL COMPLETE" : $"Room {CurrentRoomLabel} — {current.Type}: {objective}";
+                if (!goal.Complete) stage += routeHint;
             }
             var rotator = GravityRotator.Instance;
             string turns = rotator != null ? $"{rotator.Binding(GravityTurn.Left)}/{rotator.Binding(GravityTurn.Right)}: Turn    {rotator.Binding(GravityTurn.Flip)}: Flip" : "Q/E: Turn    X: Flip";
-            GUI.Box(new Rect(12, 70, 480, 86), $"{status}\n{stage}\nA/D: Move    Space: Jump    {turns}    R: New run");
+            GUI.Box(new Rect(12, 100, 480, 86), $"{status}\n{stage}\nA/D: Move    Space: Jump    {turns}    R: New run");
         }
 
         private static string TurnKeys(GravityEndpointPlacementResult leg)

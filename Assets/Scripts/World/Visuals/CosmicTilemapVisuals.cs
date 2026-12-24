@@ -58,15 +58,37 @@ namespace GravityRoguelike.World.Visuals
         public float Sample(Vector3Int cell, int salt) => (Hash(cell, salt) & 0xffffff) / 16777216f;
 
         public bool IsCavity(Vector3Int cell) => source != null && source.cellBounds.Contains(cell)
-            && !source.HasTile(cell) && !exterior.Contains(cell);
+            && !Occupied(cell) && !exterior.Contains(cell);
 
         public bool IsFillCell(Vector3Int cell)
         {
-            if (!source.HasTile(cell)) return false;
+            if (!Occupied(cell)) return false;
             for (int y = -1; y <= 1; y++)
                 for (int x = -1; x <= 1; x++)
-                    if (!source.HasTile(cell + new Vector3Int(x, y, 0))) return false;
+                    if (!Occupied(cell + new Vector3Int(x, y, 0))) return false;
             return true;
+        }
+
+        private RectInt? visibleRoom;
+        public void SetVisibleRoom(RectInt? bounds)
+        {
+            visibleRoom = bounds;
+            if (source == null || decorations == null) return;
+            foreach (Transform child in decorations)
+                child.gameObject.SetActive(!bounds.HasValue ||
+                    bounds.Value.Contains((Vector2Int)source.WorldToCell(child.position)));
+        }
+
+        // Snapshot once per rebuild instead of querying Unity for each neighbour of every tile.
+        private BoundsInt area;
+        private TileBase[] snapshot;
+        private bool Occupied(Vector3Int cell)
+        {
+            if (snapshot == null) return source.HasTile(cell);
+            if (!area.Contains(cell)) return false;
+            int index = cell.x - area.xMin + area.size.x *
+                (cell.y - area.yMin + area.size.y * (cell.z - area.zMin));
+            return snapshot[index] != null;
         }
 
         private void FindExterior()
@@ -74,7 +96,6 @@ namespace GravityRoguelike.World.Visuals
             // Visual classification only: flood empty space from outside the map; never edit solids.
             // Local neighbours alone cannot distinguish a straight exterior edge from a cave ceiling.
             exterior.Clear();
-            BoundsInt area = source.cellBounds;
             var min = new Vector3Int(area.xMin - 1, area.yMin - 1, 0);
             var max = new Vector3Int(area.xMax, area.yMax, 0);
             var queue = new Queue<Vector3Int>();
@@ -87,7 +108,7 @@ namespace GravityRoguelike.World.Visuals
                 {
                     Vector3Int next = cell + direction;
                     if (next.x < min.x || next.y < min.y || next.x > max.x || next.y > max.y
-                        || source.HasTile(next) || !exterior.Add(next)) continue;
+                        || Occupied(next) || !exterior.Add(next)) continue;
                     queue.Enqueue(next);
                 }
             }
@@ -146,25 +167,37 @@ namespace GravityRoguelike.World.Visuals
             background.tileAnchor = source.tileAnchor;
             background.orientation = source.orientation;
             background.orientationMatrix = source.orientationMatrix;
+            area = source.cellBounds;
+            try
+            {
+                if (area.size.x > 0 && area.size.y > 0 && area.size.z > 0)
+                    snapshot = source.GetTilesBlock(area);
+                BuildLayers();
+            }
+            finally { snapshot = null; }
+        }
+
+        private void BuildLayers()
+        {
             FindExterior();
 
             var positions = new List<Vector3Int>();
             var tiles = new List<TileBase>();
             var fringe = new HashSet<Vector3Int>();
             var supports = new List<Vector3Int>();
-            foreach (Vector3Int cell in source.cellBounds.allPositionsWithin)
+            foreach (Vector3Int cell in area.allPositionsWithin)
             {
-                if (!source.HasTile(cell)) continue;
+                if (!Occupied(cell)) continue;
                 positions.Add(cell);
                 tiles.Add(wallTile);
                 for (int y = -1; y <= 1; y++)
                     for (int x = -1; x <= 1; x++)
                     {
                         Vector3Int adjacent = cell + new Vector3Int(x, y, 0);
-                        if (!source.HasTile(adjacent)) fringe.Add(adjacent);
+                        if (!Occupied(adjacent)) fringe.Add(adjacent);
                     }
-                if (!source.HasTile(cell + Vector3Int.up) && !source.HasTile(cell + Vector3Int.up * 2)
-                    && !source.HasTile(cell + Vector3Int.up * 3)) supports.Add(cell);
+                if (!Occupied(cell + Vector3Int.up) && !Occupied(cell + Vector3Int.up * 2)
+                    && !Occupied(cell + Vector3Int.up * 3)) supports.Add(cell);
             }
             walls.ClearAllTiles();
             background.ClearAllTiles();
@@ -175,7 +208,8 @@ namespace GravityRoguelike.World.Visuals
                 walls.SetTileFlags(cell, TileFlags.None);
                 walls.SetTransformMatrix(cell, source.GetTransformMatrix(cell));
             }
-            positions.Clear();
+            var occupiedCells = positions;
+            positions = new List<Vector3Int>(fringe.Count);
             tiles.Clear();
             foreach (Vector3Int cell in fringe)
             {
@@ -183,7 +217,7 @@ namespace GravityRoguelike.World.Visuals
                 tiles.Add(backgroundTile);
             }
             background.SetTiles(positions.ToArray(), tiles.ToArray());
-            RebuildTileDecorations();
+            RebuildTileDecorations(occupiedCells);
             RebuildDecorations(supports);
             if (sourceRenderer != null) sourceRenderer.forceRenderingOff = true;
         }
@@ -223,6 +257,7 @@ namespace GravityRoguelike.World.Visuals
                     else DestroyImmediate(instance);
                     continue;
                 }
+                if (visibleRoom.HasValue && !visibleRoom.Value.Contains((Vector2Int)cell)) instance.SetActive(false);
                 count++;
             }
         }
@@ -272,22 +307,21 @@ namespace GravityRoguelike.World.Visuals
             return layer;
         }
 
-        private void RebuildTileDecorations()
+        private void RebuildTileDecorations(List<Vector3Int> occupiedCells)
         {
             var rules = wallTile as CosmicWallRuleTile;
             if (rules == null) return;
             embeddedStones = EnsureDecorationLayer(embeddedStones, "Embedded Wall Stones", 1);
             surfaceGrass = EnsureDecorationLayer(surfaceGrass, "Surface Grass", 2);
             walls.RefreshAllTiles();
-            foreach (Vector3Int cell in source.cellBounds.allPositionsWithin)
+            foreach (Vector3Int cell in occupiedCells)
             {
-                if (!source.HasTile(cell)) continue;
                 Sprite sprite = walls.GetSprite(cell);
                 if (IsFillCell(cell) && rules.IsFill(sprite) && rules.embeddedStoneTiles.Length > 0
                     && Sample(cell, 31) < embeddedStoneProbability)
                     embeddedStones.SetTile(cell, rules.embeddedStoneTiles[Hash(cell, 32) % (uint)rules.embeddedStoneTiles.Length]);
                 Vector3Int above = cell + Vector3Int.up;
-                if (!rules.IsGrassSurface(sprite) || source.HasTile(above) || rules.grassTiles.Length == 0
+                if (!rules.IsGrassSurface(sprite) || Occupied(above) || rules.grassTiles.Length == 0
                     || Sample(cell, 41) >= grassProbability) continue;
                 Vector3 centre = source.GetCellCenterWorld(above);
                 Vector3 size = source.transform.TransformVector(source.layoutGrid.cellSize);

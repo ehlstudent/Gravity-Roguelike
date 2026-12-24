@@ -1,0 +1,65 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 685cfbf0ae54bdd459928c9d896bc4b0, type: 3}
+  m_Name: Lantern Exchange
+  m_EditorClassIdentifier: 
+  warrior: {fileID: 11400000, guid: 55028aac849d4db4c8e4b248591c233c, type: 2}
+  archer: {fileID: 11400000, guid: d4be317ad21c6354694b0684564df9fa, type: 2}
+  mage: {fileID: 11400000, guid: d76f68413a61b3448a906762f5071110, type: 2}
+  items:
+  - {fileID: 11400000, guid: 403a93e066d85d06a73a0b961e558843, type: 2}
+  - {fileID: 11400000, guid: 917842312e715b04aa36f48ba4a6d6cf, type: 2}
+  - {fileID: 11400000, guid: 88c7661165ae5644adf15bd762e6edc5, type: 2}
+  - {fileID: 11400000, guid: a5bf0b64a6545ed589f49e52b5de339e, type: 2}
+  - {fileID: 11400000, guid: 6d3365eeb2d1527cbed516e995a94f18, type: 2}
+  - {fileID: 11400000, guid: 6a5b91dc7f885ee6bd0176d118a26030, type: 2}
+  - {fileID: 11400000, guid: 3188b3ae10da58daab6d51d186becfce, type: 2}
+  - {fileID: 11400000, guid: 338947d2115b5071b4407a7140e02faf, type: 2}
+  - {fileID: 11400000, guid: 296d3f4384545647992e217a050c7ebb, type: 2}
+  - {fileID: 11400000, guid: 710b9b37300153f9b8f3740d98281241, type: 2}
+  - {fileID: 11400000, guid: 20fddaf52be2500b968c72158a134943, type: 2}
+  - {fileID: 11400000, guid: 56551bfe16d75a50ad1d9d1f62216312, type: 2}
+  - {fileID: 11400000, guid: 57b8c31e306c5bc08249165e1bd0abba, type: 2}
+  - {fileID: 11400000, guid: e2148c8967c8472b985631f0eddfb708, type: 2}
+  - {fileID: 11400000, guid: 3a2c1095a2eb48f09e634b2517b909b1, type: 2}
+  - {fileID: 11400000, guid: e09f09717f7f4efc9ffb0689f77aa400, type: 2}
+  - {fileID: 11400000, guid: 57e0571f74fc4a74a4830a3d947f7eb3, type: 2}
+  - {fileID: 11400000, guid: 59bef4b145d24fa3acb3d7b6864310b3, type: 2}
+  - {fileID: 11400000, guid: 3c5cc0d42f1243bfb41d99f3296bfe4c, type: 2}
+  - {fileID: 11400000, guid: f4aa0688befc4fdc88d07470b785b64e, type: 2}
+  - {fileID: 11400000, guid: b7bd28296a9647f984b9711eb00d4b66, type: 2}
+  - {fileID: 11400000, guid: e9b68cd1131243518c977187143f06d4, type: 2}
+  - {fileID: 11400000, guid: d0b65ef9256349c3b0522c455a1a7df2, type: 2}
+  - {fileID: 11400000, guid: 1b98c50673f6449a97cb625ed3f7ba79, type: 2}
+  - {fileID: 11400000, guid: a0c8602864ed4a43a4a713e3a787aa34, type: 2}
+  stockSize: 6
+  rerollPrice: 4
+  minimumSpacing: 3
+  maximumSpacing: 4
+  visitMarkup: 0.08
+  stackMarkup: 0.12
+  portrait: {fileID: 21300000, guid: 1a3d50b7c1605d4cb464a4a931a68f09, type: 3}
+  stall: {fileID: 21300000, guid: e7399571f1fe513a86f777d5891fdea9, type: 3}
+  coin: {fileID: 21300000, guid: 4a73c67ba62052fc8f03ed36e736c724, type: 3}
+  tablet: {fileID: 21300000, guid: 13e83e72bd136d943b6c63b5eb428894, type: 3}
+  frame: {fileID: 21300000, guid: 7569d16763c1aba4c8dcaacf390db4b9, type: 3}
+  tradeRadius: 4
+  greetings:
+  - Rest your feet. My lantern stays lit.
+  - Welcome to the last warm stall in the void.
+  thanks:
+  - A fair trade, traveler.
+  - May it bring you back safely.
+  refusals:
+  - A few more coins, traveler.
+  - Come back with a heavier purse.
+  debugGold: 60

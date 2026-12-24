@@ -1,3 +1,4 @@
+using GravityRoguelike.Economy;
 using UnityEngine;
 using GravityRoguelike.World;
 using UnityEngine.InputSystem;
@@ -202,6 +203,7 @@ public class GravityRotator : MonoBehaviour
             return;
         }
         if (Time.timeScale <= 0f || GravityRoguelike.UI.FrontEndMenu.BlocksGameplay) return;
+        if (MerchantShopUI.BlocksInput || RunEconomy.Current?.InMerchant == true) return;
         cooldownTimer = Mathf.Max(0f, cooldownTimer - Time.deltaTime);
         if (pending.HasValue)
         {

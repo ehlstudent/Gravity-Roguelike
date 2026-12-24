@@ -31,10 +31,13 @@ public class EnemySpawner : MonoBehaviour
         rng = useFixedSeed ? new System.Random(seed) : new System.Random();
 
         roomGrid = FindFirstObjectByType<RoomGrid>();
-        player = GameObject.FindWithTag("Player").transform;
+        var target = GameObject.FindWithTag("Player");
+        if (roomGrid == null || roomGrid.solid == null || target == null || enemies == null) return;
+        player = target.transform;
 
         Vector2Int playerCell = roomGrid.WorldToCell(player.position);
         List<Vector2Int> cells = roomGrid.GetReachableCells(playerCell);
+        if (cells.Count == 0) return;
 
         foreach (EnemySpawnEntry entry in enemies)
             for (int i = 0; i < entry.count; i++)
@@ -69,20 +72,30 @@ public class EnemySpawner : MonoBehaviour
         roomGrid = grid;
         var random = new System.Random(roomSeed);
         var plan = new List<(Enemy prefab, Vector2Int cell)>();
-        List<Vector2Int> cells = grid.GetReachableCells(grid.WorldToCell(entry));
-        cells.RemoveAll(cell => !bounds.Contains(cell)
-            || Vector2.Distance(grid.CellToWorld(cell), entry) < minDistanceFromPlayer
-            || Vector2.Distance(grid.CellToWorld(cell), exit) < minDistanceFromPlayer);
-        if (enemies == null) return plan;
+        if (grid == null || grid.solid == null || enemies == null) return plan;
+        List<Vector2Int> cells = grid.GetReachableCells(grid.WorldToCell(entry), bounds);
+        if (cells.Count == 0) return plan;
+        cells.RemoveAll(cell =>
+        {
+            Vector2 point = grid.CellToWorld(cell);
+            return Vector2.Distance(point, entry) < minDistanceFromPlayer
+                || Vector2.Distance(point, exit) < minDistanceFromPlayer;
+        });
         foreach (EnemySpawnEntry configuration in enemies)
         {
-            if (configuration == null || configuration.prefab == null) continue;
-            for (int i = 0; i < configuration.count; i++)
+            if (configuration == null || configuration.prefab == null || configuration.count <= 0) continue;
+
+            var candidates = cells.FindAll(cell => configuration.prefab.CanSpawnAt(grid, cell)
+                && BodyFits(configuration.prefab, cell));
+            var spaced = candidates.FindAll(cell => !plan.Exists(other =>
+                (other.cell - cell).sqrMagnitude <= 2));
+            for (int i = 0; i < configuration.count && candidates.Count > 0; i++)
             {
-                var candidates = cells.FindAll(cell => configuration.prefab.CanSpawnAt(grid, cell)
-                    && BodyFits(configuration.prefab, cell));
-                if (candidates.Count == 0) break;
-                Vector2Int chosen = candidates[random.Next(candidates.Count)];
+                // Prefer a free cell between opponents, but keep the quota feasible in tight rooms.
+                var pool = spaced.Count > 0 ? spaced : candidates;
+                Vector2Int chosen = pool[random.Next(pool.Count)];
+                candidates.Remove(chosen);
+                spaced.RemoveAll(cell => (cell - chosen).sqrMagnitude <= 2);
                 cells.Remove(chosen);
                 plan.Add((configuration.prefab, chosen));
             }
