@@ -103,7 +103,9 @@ namespace GravityRoguelike.World
             int config = field.Configuration, section = field.SectionAt(spawn);
             Vector2 previousDown = Vector2.down;
             var adjustment = new PlayerGravityAdjustment();
-            float dt = Time.fixedDeltaTime;
+            var borderDelay = new BorderGravityDelay();
+            float dt = Time.fixedDeltaTime, now = 0f;
+            int gravitySection = -1;
             for (int leg = 0; leg < path.Count; leg++)
             {
                 int requestedSection = section;
@@ -119,9 +121,13 @@ namespace GravityRoguelike.World
                         body.WakeUp();
                     }
                     int next = field.SectionAt(body.position, section);
-                    Vector2 down = RoomGravityField.Axis(RoomGravityField.DirectionAt(config, next));
-                    if (next != section && movement.GravityAdjustmentTime <= 0f && Vector2.Dot(previousDown, down) < -.9f)
+                    // Same border delay as GravityBody: a crossed section's gravity takes over only after the delay.
+                    int nextGravity = borderDelay.Step(config, next, field.Settings.borderGravityDelay, now);
+                    now += dt;
+                    Vector2 down = RoomGravityField.Axis(RoomGravityField.DirectionAt(config, nextGravity));
+                    if (gravitySection >= 0 && nextGravity != gravitySection && movement.GravityAdjustmentTime <= 0f && Vector2.Dot(previousDown, down) < -.9f)
                         body.linearVelocity -= previousDown * (Vector2.Dot(body.linearVelocity, previousDown) * field.Settings.opposingBorderDamping);
+                    gravitySection = nextGravity;
                     section = next;
                     previousDown = down;
                     adjustment.Step(down, movement.GravityAdjustmentTime, dt);
@@ -152,7 +158,8 @@ namespace GravityRoguelike.World
                         continue;
                     }
                     if (leg == path.Count-1 && box.Distance(target).isOverlapped) return true;
-                    stable = adjustment.Pull >= 1f && resting ? stable+1 : 0;
+                    // Not settled while a crossed section's gravity is still waiting to take over.
+                    stable = adjustment.Pull >= 1f && resting && !borderDelay.Waiting ? stable+1 : 0;
                     if (stable < wait) continue;
                     if ((Vector2Int)source.WorldToCell(body.position) != room.LocalToWorld(path[leg].Position) ||
                         section != field.SectionAt(source.GetCellCenterWorld((Vector3Int)room.LocalToWorld(path[leg].Position)))) return false;

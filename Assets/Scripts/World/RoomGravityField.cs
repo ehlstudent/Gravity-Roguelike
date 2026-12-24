@@ -20,6 +20,9 @@ namespace GravityRoguelike.World
         [Min(.5f)] public float pulseInterval = .65f;
         [Range(0f,.18f)] public float previewArrowAlpha = .14f;
         [Range(0, 1)] public float opposingBorderDamping = 0.16f;
+        [Tooltip("Seconds after crossing into another section before its gravity takes over, so a fall does not bend " +
+                 "the moment it touches a border. Q/E turns of the section you are in still apply at once. Zero switches immediately.")]
+        [Min(0)] public float borderGravityDelay = 0.5f;
         [Min(0)] public float terminalSpeedFactor = 1f;
         public bool compensateJump = true;
         [Min(0)] public float knockbackMultiplier = 1f;

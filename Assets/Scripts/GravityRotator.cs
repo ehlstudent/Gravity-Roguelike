@@ -56,7 +56,7 @@ public class GravityRotator : MonoBehaviour
     [Header("Rotation")]
     [Tooltip("Degrees per key press. With the camera rotating along, a positive step turns the room clockwise on screen.")]
     [SerializeField] private float stepAngle = 90f;
-    public const float DefaultRotationCooldown = 1.5f;
+    public const float DefaultRotationCooldown = 0.5f;
     [Tooltip("Minimum scaled seconds between two successful Q/E rotations.")]
     [UnityEngine.Serialization.FormerlySerializedAs("cooldown")]
     [SerializeField, Min(0)] private float rotationCooldown = DefaultRotationCooldown;
@@ -64,7 +64,7 @@ public class GravityRotator : MonoBehaviour
     [SerializeField] private bool reduceMotion;
     public bool ReduceMotion { get => reduceMotion; set => reduceMotion = value; }
     public float LastRejectedAt { get; private set; } = float.NegativeInfinity;
-    public const float DefaultSwitchDelay = .5f;
+    public const float DefaultSwitchDelay = 0f;
     [SerializeField, Range(0,3)] private float gravitySwitchDelay = DefaultSwitchDelay;
     [SerializeField] private Key leftKey = Key.Q, rightKey = Key.E, flipKey = Key.X;
     public Key Binding(GravityTurn turn) => turn == GravityTurn.Left ? leftKey : turn == GravityTurn.Right ? rightKey : flipKey;

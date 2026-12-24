@@ -29,6 +29,47 @@ namespace GravityRoguelike.World
         }
     }
 
+    // After a body crosses into another section, that section's gravity waits FractureSettings.borderGravityDelay
+    // before it takes over; until then the previous section's gravity keeps pulling. Time-based, so calling it
+    // more than once per tick is harmless. Live physics and the route replay both use it, so a room certified
+    // as solvable behaves the same in play.
+    internal struct BorderGravityDelay
+    {
+        private bool started;
+        private int applied, pending;
+        private GravityDirection lastDirection;
+        private float pendingSince;
+
+        /// <summary>The section whose gravity currently applies.</summary>
+        public int Applied => applied;
+        /// <summary>True while the body is in a section whose gravity has not taken over yet.</summary>
+        public bool Waiting => started && pending != applied;
+
+        public int Step(int configuration, int section, float delay, float now)
+        {
+            GravityDirection direction = RoomGravityField.DirectionAt(configuration, section);
+            if (!started || delay <= 0f)
+            {
+                started = true;
+                applied = pending = section;
+                lastDirection = direction;
+                return applied;
+            }
+            // A turn (Q/E) of the section the body is in is a deliberate change: apply it without waiting.
+            bool turnedHere = section == pending && direction != lastDirection;
+            lastDirection = direction;
+            if (section != pending)
+            {
+                pending = section;
+                pendingSince = now;
+            }
+            if (pending != applied && (turnedHere || now - pendingSince >= delay ||
+                                       direction == RoomGravityField.DirectionAt(configuration, applied)))
+                applied = pending;
+            return applied;
+        }
+    }
+
     [DefaultExecutionOrder(-500), DisallowMultipleComponent, RequireComponent(typeof(Rigidbody2D))]
     public sealed class GravityBody : MonoBehaviour
     {
@@ -36,8 +77,12 @@ namespace GravityRoguelike.World
         private Rigidbody2D rb;
         private float legacyScale;
         private Vector2 lastDown;
+        private BorderGravityDelay borderDelay;
         public RoomGravityField Field { get; private set; }
+        /// <summary>The section the body is in. Its gravity may still be waiting, see GravitySection.</summary>
         public int Section { get; private set; } = -1;
+        /// <summary>The section whose gravity pulls the body; lags behind Section for borderGravityDelay after a crossing.</summary>
+        public int GravitySection { get; private set; } = -1;
         public Vector2 Down { get; private set; } = Vector2.down;
         public float Strength { get; private set; }
         private float FullAcceleration => Field != null ? Strength * gravityInfluence : Physics2D.gravity.magnitude * rb.gravityScale;
@@ -73,6 +118,8 @@ namespace GravityRoguelike.World
             if (Field != null) rb.gravityScale = legacyScale;
             Field = null;
             Section = -1;
+            GravitySection = -1;
+            borderDelay = default;
             lastDown = Vector2.zero;
             adjustment = default;
         }
@@ -88,21 +135,25 @@ namespace GravityRoguelike.World
             if (field != null)
             {
                 if (newRoom && isPlayer) field.SetEntry(p);
+                if (newRoom) borderDelay = default; // A new room's gravity applies at once.
                 rb.gravityScale = 0;
                 Section = field.SectionAt(p, previous);
-                Down = RoomGravityField.Axis(RoomGravityField.DirectionAt(field.Configuration, Section));
+                int previousGravity = newRoom ? -1 : GravitySection;
+                GravitySection = borderDelay.Step(field.Configuration, Section, field.Settings.borderGravityDelay, Time.time);
+                Down = RoomGravityField.Axis(RoomGravityField.DirectionAt(field.Configuration, GravitySection));
                 Strength = field.Strength(p);
                 RoomDepth01 = field.Depth01(p);
-                if (previous != Section)
-                {
-                    if (previous >= 0 && (!isPlayer || movement.GravityAdjustmentTime <= 0f) && Vector2.Dot(lastDown, Down) < -0.9f)
-                        rb.linearVelocity -= lastDown * (Vector2.Dot(rb.linearVelocity, lastDown) * field.Settings.opposingBorderDamping);
-                    field.Enter(this, previous, Section);
-                }
+                // Damping belongs to the moment the pull actually flips, which is now after the delay.
+                if (previousGravity >= 0 && previousGravity != GravitySection &&
+                    (!isPlayer || movement.GravityAdjustmentTime <= 0f) && Vector2.Dot(lastDown, Down) < -0.9f)
+                    rb.linearVelocity -= lastDown * (Vector2.Dot(rb.linearVelocity, lastDown) * field.Settings.opposingBorderDamping);
+                if (previous != Section) field.Enter(this, previous, Section);
             }
             else
             {
                 Section = -1;
+                GravitySection = -1;
+                borderDelay = default;
                 Down = Physics2D.gravity.normalized;
                 Strength = Physics2D.gravity.magnitude;
                 RoomDepth01 = 0;
