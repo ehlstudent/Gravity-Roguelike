@@ -51,16 +51,21 @@ namespace GravityRoguelike.World.Visuals
         [SerializeField, Min(0)] private int maxShadowCasters = 900;
 
         [Header("Black hole")]
-        [Tooltip("The black hole swallows light: clouds, parallax, fog and dust are not drawn on and close around it.")]
+        [Tooltip("The black hole swallows light: nothing is drawn over it, and a soft dark veil fades clouds and parallax out around it.")]
         [SerializeField] private bool clearAroundBlackHole = true;
-        [Tooltip("Size of the cleared circle, in black hole radii (1 = exactly the black hole).")]
-        [SerializeField, Min(0.5f)] private float voidRadius = 1.4f;
+        [Tooltip("Outer edge of the soft veil, in black hole radii (1 = exactly the black hole).")]
+        [SerializeField, Min(1.1f)] private float voidRadius = 2.4f;
+        [Tooltip("Colour of the veil: the sky colour, so the background fades into the dark around the black hole.")]
+        [SerializeField] private Color veilColor = new Color(0.02f, 0.01f, 0.05f, 0.6f);
+        [Tooltip("Dark haze right in front of the black hole: dims it so it reads as far away. Keep it dark: a bright " +
+                 "colour would lighten the sky instead.")]
+        [SerializeField] private Color hazeColor = new Color(0.03f, 0.015f, 0.07f, 0.55f);
         [Tooltip("Also cut the cave's background tiles there. Off: the cave back wall stays closed.")]
         [SerializeField] private bool clearBackgroundTiles;
 
         // Sorting orders in the Default layer: sky -400, black hole -300, clouds -250,
         // background tiles -200, walls 0. The atmosphere sits between the black hole and the walls.
-        private const int FarRocksOrder = -240, DebrisOrder = -225, FogOrder = -195, DustOrder = -190;
+        private const int HazeOrder = -295, FarRocksOrder = -240, DebrisOrder = -225, VeilOrder = -210, FogOrder = -195, DustOrder = -190;
         private const float CheckInterval = 0.25f;
 
         /// <summary>
@@ -98,6 +103,7 @@ namespace GravityRoguelike.World.Visuals
         private readonly Dictionary<Tilemap, Color> originalTints = new Dictionary<Tilemap, Color>();
 
         private SpriteMask voidMask;
+        private SpriteRenderer veil, haze;
         private float shownVoidRadius;
         private static Sprite farRocksSprite, debrisSprite, voidSprite;
         private static Material dustMaterial;
@@ -167,8 +173,8 @@ namespace GravityRoguelike.World.Visuals
             roomRoot = new GameObject("Room Atmosphere").transform;
             roomRoot.SetParent(transform, false);
             var random = new System.Random(room.Seed);
-            CreateLayer("Far Rocks", FarRocksSprite(), theme.farRocks, FarRocksOrder, farRocksFollow, random);
-            CreateLayer("Floating Debris", DebrisSprite(), theme.debris, DebrisOrder, debrisFollow, random);
+            CreateLayer("Far Rocks", FarRocksSprite(), theme.farRocks, FarRocksOrder, farRocksFollow, random, false);
+            CreateLayer("Floating Debris", DebrisSprite(), theme.debris, DebrisOrder, debrisFollow, random, true);
             CreateFog(theme, random);
             CreateDust(theme);
             // The wall tiles are rebuilt a moment after generation: no edges yet means try again next check.
@@ -221,7 +227,7 @@ namespace GravityRoguelike.World.Visuals
 
         // ---- Parallax ----
 
-        private void CreateLayer(string layerName, Sprite sprite, Color color, int order, float follow, System.Random random)
+        private void CreateLayer(string layerName, Sprite sprite, Color color, int order, float follow, System.Random random, bool swallowed)
         {
             var renderer = new GameObject(layerName).AddComponent<SpriteRenderer>();
             renderer.transform.SetParent(roomRoot, false);
@@ -229,7 +235,7 @@ namespace GravityRoguelike.World.Visuals
             renderer.sharedMaterial = LitMaterial(); // Lit: only shows where a light reaches, dark otherwise.
             renderer.color = color;
             renderer.sortingOrder = order;
-            renderer.maskInteraction = Swallowed;
+            renderer.maskInteraction = swallowed ? Swallowed : SpriteMaskInteraction.None;
             renderer.drawMode = SpriteDrawMode.Tiled;
             // Big enough that the turned camera never sees an edge, wherever it is in the room.
             Camera view = Camera.main;
@@ -443,15 +449,15 @@ namespace GravityRoguelike.World.Visuals
         // A sprite mask on the black hole: it moves and scales with it, so the cleared circle always fits.
         private void UpdateVoid()
         {
+            if (veil != null) veil.color = veilColor; // Live tuning in the Inspector.
+            if (haze != null) haze.color = hazeColor;
             if (!clearAroundBlackHole)
             {
-                if (voidMask != null) Destroy(voidMask.gameObject);
-                voidMask = null;
+                DestroyVoid();
                 return;
             }
             if (voidMask != null && Mathf.Approximately(shownVoidRadius, voidRadius)) return;
-            if (voidMask != null) Destroy(voidMask.gameObject);
-            voidMask = null;
+            DestroyVoid();
 
             var backdrop = FindAnyObjectByType<BlackHoleBackdrop>();
             Transform hole = backdrop != null ? FindChild(backdrop.transform, "Black Hole") : null;
@@ -462,25 +468,80 @@ namespace GravityRoguelike.World.Visuals
             float holeRadius = disc != null && disc.TryGetComponent(out SpriteRenderer discRenderer) && discRenderer.sprite != null
                 ? Mathf.Min(discRenderer.sprite.bounds.extents.x, discRenderer.sprite.bounds.extents.y) : 3f;
 
+            // Hard mask exactly on the black hole, so nothing is ever drawn over it. Its edge is hidden
+            // under the darkest part of the veil.
             voidMask = new GameObject("Black Hole Void (mask)").AddComponent<SpriteMask>();
             voidMask.transform.SetParent(hole, false);
             voidMask.sprite = VoidSprite();
             voidMask.alphaCutoff = 0.5f;
-            float diameter = holeRadius * voidRadius * 2f;
-            voidMask.transform.localScale = Vector3.one * (diameter / voidMask.sprite.bounds.size.x);
+            voidMask.transform.localScale = Vector3.one * (holeRadius * 2f / voidMask.sprite.bounds.size.x);
+
+            // Soft veil around it: transparent over the black hole, darkest at its edge, fading out
+            // towards voidRadius. Drawn over clouds and parallax, under the cave's background tiles.
+            veil = new GameObject("Black Hole Veil").AddComponent<SpriteRenderer>();
+            veil.transform.SetParent(hole, false);
+            veil.sprite = VeilSprite(voidRadius);
+            veil.sharedMaterial = VfxAssets.GlowMaterial;
+            veil.color = veilColor;
+            veil.sortingOrder = VeilOrder;
+            veil.transform.localScale = Vector3.one * (holeRadius * voidRadius * 2f / veil.sprite.bounds.size.x);
+
+            // Haze directly in front of the black hole, behind clouds and far rocks (which may pass in front).
+            haze = new GameObject("Black Hole Haze").AddComponent<SpriteRenderer>();
+            haze.transform.SetParent(hole, false);
+            haze.sprite = VfxAssets.SoftCircle;
+            haze.sharedMaterial = VfxAssets.GlowMaterial;
+            haze.color = hazeColor;
+            haze.sortingOrder = HazeOrder;
+            haze.transform.localScale = Vector3.one * (holeRadius * 2.2f / haze.sprite.bounds.size.x);
             // Only what lies between the black hole (-300) and the walls (0) is swallowed.
             voidMask.isCustomRangeActive = true;
             voidMask.backSortingOrder = -299;
             voidMask.frontSortingOrder = -1;
             shownVoidRadius = voidRadius;
 
-            // The backdrop's own clouds sit in front of the black hole too.
-            foreach (var cloud in backdrop.GetComponentsInChildren<SpriteRenderer>(true))
-                if (cloud.sortingOrder > -300 && !cloud.transform.IsChildOf(hole))
-                    cloud.maskInteraction = SpriteMaskInteraction.VisibleOutsideMask;
+            // Clouds and the far rock layer are allowed in front of the black hole: being overlapped by
+            // distant things is the strongest hint that it lies even further back.
             if (clearBackgroundTiles && tiles != null && tiles.Background != null
                 && tiles.Background.TryGetComponent(out TilemapRenderer backgroundRenderer))
                 backgroundRenderer.maskInteraction = SpriteMaskInteraction.VisibleOutsideMask;
+        }
+
+        private void DestroyVoid()
+        {
+            if (voidMask != null) Destroy(voidMask.gameObject);
+            if (veil != null) Destroy(veil.gameObject);
+            if (haze != null) Destroy(haze.gameObject);
+            voidMask = null;
+            veil = null;
+            haze = null;
+        }
+
+        // Radial alpha: 0 over the black hole, full just outside it, then a smooth fade to 0 at the edge.
+        private static Sprite VeilSprite(float outerInHoleRadii)
+        {
+            const int size = 128;
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                name = "Black Hole Veil",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            float inner = 1f / outerInHoleRadii, peak = Mathf.Min(0.95f, 1.15f / outerInHoleRadii);
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float dx = (x + 0.5f) / size * 2f - 1f, dy = (y + 0.5f) / size * 2f - 1f;
+                float r = Mathf.Sqrt(dx * dx + dy * dy);
+                float alpha = r < inner ? 0f
+                    : r < peak ? Mathf.InverseLerp(inner, peak, r)
+                    : 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(peak, 1f, r));
+                pixels[y * size + x] = new Color32(255, 255, 255, (byte)(Mathf.Clamp01(alpha) * 255));
+            }
+            texture.SetPixels32(pixels);
+            texture.Apply();
+            return Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
         }
 
         private static Transform FindChild(Transform root, string childName)
