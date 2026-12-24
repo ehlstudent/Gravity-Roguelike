@@ -41,8 +41,8 @@ namespace GravityRoguelike.World.Visuals
         [Tooltip("One invisible light per room at a seeded spot near a wall; it lights the whole room and casts shadows.")]
         [SerializeField] private bool roomLight = true;
         [Tooltip("Light radius as a share of the room diagonal.")]
-        [SerializeField, Range(0.3f, 1.5f)] private float roomLightReach = 0.5f;
-        [SerializeField, Range(0f, 1f)] private float roomLightFalloff = 0.8f;
+        [SerializeField, Range(0.3f, 1.5f)] private float roomLightReach = 0.7f;
+        [SerializeField, Range(0f, 1f)] private float roomLightFalloff = 0.6f;
         [Tooltip("Walls of the current room cast shadows for the room light and for the player light (if its shadows are on).")]
         [SerializeField] private bool wallShadows = true;
         [SerializeField, Range(0f, 1f)] private float shadowIntensity = 0.7f;
@@ -129,6 +129,7 @@ namespace GravityRoguelike.World.Visuals
             nextCheck = Time.unscaledTime + CheckInterval;
             if (demo == null) demo = FindAnyObjectByType<ProceduralGameplayDemo>();
             if (tiles == null) tiles = FindAnyObjectByType<CosmicTilemapVisuals>();
+            UseLitTiles();
             RoomData room = demo != null ? demo.CurrentRoom : null;
             if (room != shownRoom) Show(room);
             UpdateVoid();
@@ -201,6 +202,22 @@ namespace GravityRoguelike.World.Visuals
         }
 
         // ---- Tiles ----
+
+        private bool tilesLit;
+
+        // The room tilemaps ship with the unlit "Cosmic Sprite Unlit" material, which ignores every light:
+        // they stayed fully bright outside the light range. Switching them to the lit sprite material lets
+        // the darkness and the lights shade the cave. The sky and black hole keep their unlit material.
+        private void UseLitTiles()
+        {
+            if (tilesLit || tiles == null || tiles.Walls == null) return;
+            Material lit = LitMaterial();
+            if (lit == VfxAssets.GlowMaterial) return; // Lit shader missing: leave the tiles as they are.
+            Transform grid = tiles.Walls.transform.parent != null ? tiles.Walls.transform.parent : tiles.Walls.transform;
+            foreach (var tileRenderer in grid.GetComponentsInChildren<TilemapRenderer>(true))
+                tileRenderer.sharedMaterial = lit;
+            tilesLit = true;
+        }
 
         private void ApplyTints(RoomTheme theme)
         {
@@ -415,8 +432,9 @@ namespace GravityRoguelike.World.Visuals
             light.shadowSoftness = shadowSoftness;
         }
 
-        // One 1x1 shadow caster per wall tile that touches open space, only for the visible room.
-        // Interior wall tiles need none: they are always behind an edge tile.
+        // Shadow casters sit one tile INSIDE the wall, behind each edge tile: a caster's own area is in
+        // shadow, so putting it on the edge tile would leave the visible wall surface dark. Thin walls with
+        // no tile behind keep the caster on the edge tile. Only the visible room gets casters.
         private int CreateWallShadows(RoomData room)
         {
             Tilemap walls = tiles != null ? tiles.Walls : null;
@@ -424,21 +442,29 @@ namespace GravityRoguelike.World.Visuals
             var root = new GameObject("Wall Shadows").transform;
             root.SetParent(roomRoot, false);
             RectInt bounds = room.Bounds;
-            int count = 0;
-            for (int y = bounds.yMin - 1; y <= bounds.yMax && count < maxShadowCasters; y++)
-            for (int x = bounds.xMin - 1; x <= bounds.xMax && count < maxShadowCasters; x++)
+            var placed = new HashSet<Vector2Int>();
+            int edges = 0;
+            for (int y = bounds.yMin - 1; y <= bounds.yMax && placed.Count < maxShadowCasters; y++)
+            for (int x = bounds.xMin - 1; x <= bounds.xMax && placed.Count < maxShadowCasters; x++)
             {
                 if (!Solid(walls, x, y)) continue;
+                // Sum of the directions towards open space; the caster goes the opposite way.
+                int ox = (Solid(walls, x + 1, y) ? 0 : 1) - (Solid(walls, x - 1, y) ? 0 : 1);
+                int oy = (Solid(walls, x, y + 1) ? 0 : 1) - (Solid(walls, x, y - 1) ? 0 : 1);
                 bool edge = !Solid(walls, x + 1, y) || !Solid(walls, x - 1, y) || !Solid(walls, x, y + 1) || !Solid(walls, x, y - 1);
                 if (!edge) continue;
+                edges++;
+                var cell = new Vector2Int(x, y);
+                var inner = new Vector2Int(x - Math.Sign(ox), y - Math.Sign(oy));
+                if ((ox != 0 || oy != 0) && Solid(walls, inner.x, inner.y)) cell = inner;
+                if (!placed.Add(cell)) continue;
                 // Without a renderer, ShadowCaster2D builds a 1x1 world-unit box around its position: one tile.
                 var go = new GameObject("Shadow");
                 go.transform.SetParent(root, false);
-                go.transform.position = walls.GetCellCenterWorld(new Vector3Int(x, y, 0));
+                go.transform.position = walls.GetCellCenterWorld(new Vector3Int(cell.x, cell.y, 0));
                 go.AddComponent<ShadowCaster2D>();
-                count++;
             }
-            return count;
+            return edges;
         }
 
         // ---- Black hole void ----

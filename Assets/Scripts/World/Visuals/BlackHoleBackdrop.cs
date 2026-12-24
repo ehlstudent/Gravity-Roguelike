@@ -48,7 +48,7 @@ namespace GravityRoguelike.World.Visuals
         [Header("Dark run")]
         [Tooltip("Brightness of the sky, black hole, halo and clouds while a player is in the run (menus stay at 1). " +
                  "Keeps the bright purple from lighting up the dark caves.")]
-        [Range(0, 1), SerializeField] private float runBrightness = 0.3f;
+        [Range(0, 1), SerializeField] private float runBrightness = 0.45f;
         [Tooltip("Seconds to fade between menu and run brightness.")]
         [Min(0), SerializeField] private float runFadeTime = 0.8f;
         private float dim = 1f;

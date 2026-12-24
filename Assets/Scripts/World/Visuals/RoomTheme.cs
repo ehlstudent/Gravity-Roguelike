@@ -20,7 +20,7 @@ namespace GravityRoguelike.World.Visuals
 
         [Header("Room light (invisible key light that lights the whole room)")]
         public Color keyLight = new Color(0.85f, 0.42f, 1f);
-        [Min(0f)] public float keyLightIntensity = 0.35f;
+        [Min(0f)] public float keyLightIntensity = 0.6f;
 
         [Header("Atmosphere")]
         public Color fog = new Color(0.35f, 0.18f, 0.6f, 0.12f);
