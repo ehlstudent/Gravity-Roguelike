@@ -82,6 +82,8 @@ namespace GravityRoguelike.Items
 
             SpriteRenderer itemRenderer = ItemRenderer();
             Vector3 position = itemRenderer != null ? itemRenderer.bounds.center : transform.position;
+            GravityRoguelike.Audio.AudioManager.Play(type == ItemType.Heart
+                ? GravityRoguelike.Audio.SoundId.HeartPickup : GravityRoguelike.Audio.SoundId.ItemPickup, position);
             GameVfx.PickupCollected(type, position,
                 itemRenderer != null ? itemRenderer.sortingLayerID : 0,
                 itemRenderer != null ? itemRenderer.sortingOrder : 0);

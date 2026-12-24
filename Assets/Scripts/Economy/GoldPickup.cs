@@ -61,6 +61,7 @@ namespace GravityRoguelike.Economy
             run.AddGold(amount);
             GameVfx.EnsureInstance().ShowFloatingText("+" + amount,transform.position,new Color(1,.8f,.3f));
             if (pickupSound != null) AudioSource.PlayClipAtPoint(pickupSound,transform.position);
+            else GravityRoguelike.Audio.AudioManager.Play(GravityRoguelike.Audio.SoundId.GoldPickup, transform.position);
             Remove();
         }
         void Remove() { gameObject.SetActive(false); Destroy(gameObject); }
