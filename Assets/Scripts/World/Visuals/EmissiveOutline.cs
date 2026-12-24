@@ -16,8 +16,14 @@ namespace GravityRoguelike.World.Visuals
         [Tooltip("Optional. Empty: the largest sprite on this object or its children.")]
         public SpriteRenderer target;
         public Color color = Color.white;
-        [Range(0f, 1f)] public float alpha = 0.75f;
+        [Range(0f, 1f)] public float alpha = 0.35f;
         [Min(0f)] public float thicknessPixels = 1f;
+        [Tooltip("Near the player the sprite is lit anyway, so the outline fades to this share of its strength.")]
+        [Range(0f, 1f)] public float nearPlayerFactor = 0.3f;
+        [Tooltip("Full fade within this distance to the player (world units).")]
+        [Min(0f)] public float fadeStart = 3f;
+        [Tooltip("Full outline strength from this distance on (world units).")]
+        [Min(0f)] public float fadeEnd = 8f;
 
         [Header("Silhouette (e.g. sleeping bats)")]
         public Color silhouetteColor = new Color(0.32f, 0.2f, 0.45f, 0.5f);
@@ -30,6 +36,37 @@ namespace GravityRoguelike.World.Visuals
         private readonly SpriteRenderer[] copies = new SpriteRenderer[4];
         private SpriteRenderer silhouette;
 
+        private static readonly int SolidColorId = Shader.PropertyToID("_SolidColor");
+        private static Material solidMaterial;
+        private MaterialPropertyBlock block;
+
+        // Solid colour from a property block. SpriteRenderer.color would arrive as white in Unity 6.
+        private static Material SolidMaterial()
+        {
+            if (solidMaterial != null) return solidMaterial;
+            Shader shader = Resources.Load<Shader>("VFX/SpriteSolid");
+            if (shader == null || !shader.isSupported) return null;
+            solidMaterial = new Material(shader) { name = "Emissive Outline" };
+            return solidMaterial;
+        }
+
+        // One shared lookup for all outlines instead of a search per enemy.
+        private static Transform player;
+        private static float nextPlayerSearch;
+
+        private float DistanceFade()
+        {
+            if (player == null && Time.unscaledTime >= nextPlayerSearch)
+            {
+                nextPlayerSearch = Time.unscaledTime + 0.5f;
+                var controller = FindAnyObjectByType<PlayerController2D>();
+                player = controller != null ? controller.transform : null;
+            }
+            if (player == null || fadeEnd <= fadeStart) return 1f;
+            float distance = Vector2.Distance(player.position, target.transform.position);
+            return Mathf.Lerp(nearPlayerFactor, 1f, Mathf.InverseLerp(fadeStart, fadeEnd, distance));
+        }
+
         private void Start()
         {
             if (target == null) target = FindMainRenderer(gameObject);
@@ -38,8 +75,14 @@ namespace GravityRoguelike.World.Visuals
                 enabled = false;
                 return;
             }
-            // Solid colour and unlit; falls back to a tinted unlit sprite if the flash shader is missing.
-            Material material = VfxAssets.FlashMaterial != null ? VfxAssets.FlashMaterial : VfxAssets.GlowMaterial;
+            // Solid colour and unlit; falls back to a tinted unlit sprite if the shader is missing.
+            Material material = SolidMaterial();
+            if (material == null)
+            {
+                Debug.LogWarning("EmissiveOutline: Resources/VFX/SpriteSolid.shader missing; outlines fall back to tinted sprites.", this);
+                material = VfxAssets.GlowMaterial;
+            }
+            block = new MaterialPropertyBlock();
             for (int i = 0; i < copies.Length; i++) copies[i] = CreateCopy($"Outline {i + 1}", material);
             silhouette = CreateCopy("Silhouette", material);
         }
@@ -60,7 +103,8 @@ namespace GravityRoguelike.World.Visuals
             float pixel = visible ? thicknessPixels / target.sprite.pixelsPerUnit : 0f;
             float targetAlpha = target.color.a;
 
-            var outline = new Color(color.r, color.g, color.b, (asleep ? silhouetteOutlineAlpha : alpha) * targetAlpha);
+            float strength = (asleep ? silhouetteOutlineAlpha : alpha) * (visible ? DistanceFade() : 1f);
+            var outline = new Color(color.r, color.g, color.b, strength * targetAlpha);
             for (int i = 0; i < copies.Length; i++)
             {
                 Sync(copies[i], visible && outline.a > 0.001f, outline, -1);
@@ -91,7 +135,10 @@ namespace GravityRoguelike.World.Visuals
             if (target.drawMode != SpriteDrawMode.Simple) copy.size = target.size;
             copy.sortingLayerID = target.sortingLayerID;
             copy.sortingOrder = target.sortingOrder + orderOffset;
-            copy.color = tint;
+            copy.color = tint; // Used by the fallback material only.
+            copy.GetPropertyBlock(block);
+            block.SetColor(SolidColorId, tint);
+            copy.SetPropertyBlock(block);
         }
 
         /// <summary>The biggest enabled sprite that is not a glow or particle effect.</summary>
