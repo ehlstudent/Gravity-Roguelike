@@ -62,11 +62,30 @@ Shader "GravityRoguelike/Fractured Gate"
             float _ShadowScatter;
             float _GateTime,_Motion,_Pixelate,_NoiseScale,_SwirlSpeed,_SwirlStrength,_Darkness;
             float _Fracture,_CrackWidth,_CrackGlow,_Glow,_PulseSpeed,_PulseAmount,_Proximity;
+
+            // Partial spiral ribbons peel away from the surface, then thin into mist.
+            float veilOpacity(float2 p, float radius, float cloud, float t)
+            {
+                float band=smoothstep(.86,1.02,radius)*(1-smoothstep(1.13,1.46,radius));
+                float stretch=max(radius-.91,0);
+                float twist=stretch*3.1+(cloud-.5)*.43+.09*sin(t*.48);
+                float s,c;
+                sincos(twist,s,c);
+                float2 ray=mul(float2x2(c,-s,s,c),p)/max(radius,.001);
+                float first=dot(ray,float2(-.8,.6));
+                float second=dot(ray,float2(.67,-.742));
+                float ribbons=smoothstep(.959,.996,first)+.67*smoothstep(.974,.999,second);
+                float mist=.16*smoothstep(.48,.97,max(first,second));
+                return band*(.72*ribbons+mist)*lerp(.42,1,smoothstep(.2,.8,cloud));
+            }
+
             float4 frag(Output i):SV_Target
             {
-                float alpha=tex2D(_MainTex,i.uv).a;
+                // The opening renderer has extra canvas around the original 64-pixel mask.
+                float2 maskUV=(i.uv-.5)*1.375+.5;
+                float alpha=tex2D(_MainTex,maskUV).a;
                 float2 grid=max(_PixelGrid.xy,1);
-                float2 uv=lerp(i.uv,(floor(i.uv*grid)+.5)/grid,_Pixelate);
+                float2 uv=lerp(maskUV,(floor(maskUV*grid)+.5)/grid,_Pixelate);
                 // The orb occupies 56 pixels of a square 64-pixel sprite.
                 float tiltSin,tiltCos;
                 sincos(radians(_OrbAxes.z),tiltSin,tiltCos);
@@ -74,6 +93,7 @@ Shader "GravityRoguelike/Fractured Gate"
                 float2 axes=clamp(_OrbAxes.xy,.1,1);
                 float2 p=mul(transpose(tilt),(uv-.5)*(64.0/28.0))/axes;
                 float radius=length(p);
+                clip(1.47-radius);
                 float2 fault=p+float2(.19*p.y,-.11*p.x)+(tex2D(_Fault,uv*2).rg-.5)*.24;
                 // Offset fault lines and a short fork cut into the lip of the shell.
                 fault+=float2(.24,-.31);
@@ -92,9 +112,11 @@ Shader "GravityRoguelike/Fractured Gate"
                 float2 q=float2(c*p.x-s*p.y,s*p.x+c*p.y)*.5+_Bias.xy*(1-saturate(radius));
                 float cloud=tex2D(_Noise,q*_NoiseScale+float2(.35,t*.035)).r;
                 float bands=tex2D(_Flow,q*1.35+cloud*.16).r;
+                float veil=veilOpacity(p,radius,cloud,t)*(1-smoothstep(-.04,.02,innerDistance));
+                float coverage=alpha+(1-alpha)*veil;
                 float3 col=lerp(_Secondary.rgb*.23,_Primary.rgb,smoothstep(.22,.96,cloud*.55+bands*.45));
                 col*=lerp(1-_Darkness,1,smoothstep(.06,.68,radius));
-                float rim=smoothstep(-.16,-.02,boundary);
+                float rim=smoothstep(-.16,-.02,boundary)*lerp(.32,.89,bands);
                 float3 normal=normalize(float3(mul(tilt,p/axes),sqrt(saturate(1-dot(p,p)))+.001));
                 float3 key=normalize(float3(-.55,.62,.56));
                 float diffuse=saturate(dot(normal,key));
@@ -103,13 +125,13 @@ Shader "GravityRoguelike/Fractured Gate"
                 col*=lerp(.43,1.12,diffuse)*(1-.68*fissure*crackStrength);
                 SurfaceData2D surface;
                 InputData2D lighting;
-                InitializeSurfaceData(col,alpha,surface);
+                InitializeSurfaceData(col,coverage,surface);
                 InitializeInputData(i.uv,i.lightingUV,lighting);
                 col=lerp(col,CombinedShapeLightShared(surface,lighting).rgb,.67);
                 float breath=1+_Motion*_PulseAmount*sin(_GateTime*6.28318*min(1,_PulseSpeed));
                 float crackLip=1-smoothstep(.008,.035,abs(faultDistance-(_CrackWidth+.026)));
                 col+=_EdgeColor.rgb*(crackLip*crackStrength*_CrackGlow + rim*_Glow*breath*(1+.55*_Proximity))*(.65+.35*cloud);
-                col+=lerp(_EdgeColor.rgb,1,.32)*(.25*glint+.14*fresnel)*(1-fissure);
+                col+=lerp(_EdgeColor.rgb,1,.32)*(.14*glint+.08*fresnel)*(1-fissure);
                 if (_ShadowScatter > .5)
                 {
                     // A grazing backlight catches a short arc. Three soft rays fan
@@ -129,7 +151,10 @@ Shader "GravityRoguelike/Fractured Gate"
                     col+=lerp(_Primary.rgb,_EdgeColor.rgb,.60)*
                          (fan+.68*arc*rim+.26*arc*crackLip)*(1+.25*_Proximity);
                 }
-                return float4(col*i.color.rgb,alpha*i.color.a);
+                float3 veilColor=lerp(_Secondary.rgb,_Primary.rgb,.52+.40*bands);
+                veilColor+=_EdgeColor.rgb*.24*bands;
+                float3 composite=(col*alpha+veilColor*(1-alpha)*veil)/max(coverage,.0001);
+                return float4(composite*i.color.rgb,coverage*i.color.a);
             }
             ENDHLSL
         }
