@@ -18,12 +18,14 @@ namespace GravityRoguelike.World.Visuals
         public Color color = Color.white;
         [Range(0f, 1f)] public float alpha = 0.35f;
         [Min(0f)] public float thicknessPixels = 1f;
-        [Tooltip("Near the player the sprite is lit anyway, so the outline fades to this share of its strength.")]
-        [Range(0f, 1f)] public float nearPlayerFactor = 0.3f;
-        [Tooltip("Full fade within this distance to the player (world units).")]
+        [Tooltip("Outline strength in the dark, as a share of the full strength it has in the player light.")]
+        [Range(0f, 1f)] public float darkFactor = 0.02f;
+        [Tooltip("Use the player light's radius from the LightingProfile: full inside half of it, faint beyond it.")]
+        public bool followPlayerLightRadius = true;
+        [Tooltip("Manual range when not following the light: full strength within this distance (world units)...")]
         [Min(0f)] public float fadeStart = 3f;
-        [Tooltip("Full outline strength from this distance on (world units).")]
-        [Min(0f)] public float fadeEnd = 8f;
+        [Tooltip("...and faint from this distance on (world units).")]
+        [Min(0f)] public float fadeEnd = 6f;
 
         [Header("Silhouette (e.g. sleeping bats)")]
         public Color silhouetteColor = new Color(0.32f, 0.2f, 0.45f, 0.5f);
@@ -62,9 +64,17 @@ namespace GravityRoguelike.World.Visuals
                 var controller = FindAnyObjectByType<PlayerController2D>();
                 player = controller != null ? controller.transform : null;
             }
-            if (player == null || fadeEnd <= fadeStart) return 1f;
+            float start = fadeStart, end = fadeEnd;
+            if (followPlayerLightRadius)
+            {
+                float radius = LightingProfile.LoadDefault().playerOuterRadius;
+                start = radius * 0.5f;
+                end = radius;
+            }
+            if (player == null || end <= start) return darkFactor;
             float distance = Vector2.Distance(player.position, target.transform.position);
-            return Mathf.Lerp(nearPlayerFactor, 1f, Mathf.InverseLerp(fadeStart, fadeEnd, distance));
+            // In the player light the outline is as strong as set; out in the dark it is only a hint.
+            return Mathf.Lerp(1f, darkFactor, Mathf.InverseLerp(start, end, distance));
         }
 
         private void Start()

@@ -20,6 +20,9 @@ namespace GravityRoguelike.World.Visuals
         [Tooltip("Brightness swing of the pulse, as a fraction of the intensity.")]
         [Range(0f, 1f)] public float pulseAmount = 0.15f;
         [Min(0f)] public float pulseSpeed = 2.5f;
+        [Tooltip("Cast shadows from the room's walls (needs AtmosphereDirector's wall shadows).")]
+        public bool shadows;
+        [Range(0f, 1f)] public float shadowIntensity = 0.7f;
         [Tooltip("Light centre relative to this object.")]
         public Vector2 offset;
 
@@ -55,6 +58,8 @@ namespace GravityRoguelike.World.Visuals
             light2D.pointLightInnerRadius = Mathf.Min(innerRadius, outerRadius);
             light2D.pointLightOuterRadius = outerRadius;
             light2D.falloffIntensity = falloff;
+            light2D.shadowsEnabled = shadows;
+            light2D.shadowIntensity = shadowIntensity;
             // World-upright at the offset point, whatever the parent's rotation.
             light2D.transform.SetPositionAndRotation(transform.TransformPoint(offset), Quaternion.identity);
         }

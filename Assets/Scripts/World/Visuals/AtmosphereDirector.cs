@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using GravityRoguelike.VFX;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using UnityEngine.Tilemaps;
 
@@ -35,6 +36,19 @@ namespace GravityRoguelike.World.Visuals
         [SerializeField, Min(0f)] private float dustDensity = 0.05f;
         [Tooltip("How fast dust drifts along the gravity (units per second).")]
         [SerializeField, Min(0f)] private float dustDrift = 0.25f;
+
+        [Header("Room light")]
+        [Tooltip("One invisible light per room at a seeded spot near a wall; it lights the whole room and casts shadows.")]
+        [SerializeField] private bool roomLight = true;
+        [Tooltip("Light radius as a share of the room diagonal.")]
+        [SerializeField, Range(0.3f, 1.5f)] private float roomLightReach = 0.5f;
+        [SerializeField, Range(0f, 1f)] private float roomLightFalloff = 0.8f;
+        [Tooltip("Walls of the current room cast shadows for the room light and for the player light (if its shadows are on).")]
+        [SerializeField] private bool wallShadows = true;
+        [SerializeField, Range(0f, 1f)] private float shadowIntensity = 0.7f;
+        [SerializeField, Range(0f, 1f)] private float shadowSoftness = 0.3f;
+        [Tooltip("Safety cap: rooms with more wall edge tiles only get this many shadow casters.")]
+        [SerializeField, Min(0)] private int maxShadowCasters = 900;
 
         [Header("Black hole")]
         [Tooltip("The black hole swallows light: clouds, parallax, fog and dust are not drawn on and close around it.")]
@@ -157,6 +171,9 @@ namespace GravityRoguelike.World.Visuals
             CreateLayer("Floating Debris", DebrisSprite(), theme.debris, DebrisOrder, debrisFollow, random);
             CreateFog(theme, random);
             CreateDust(theme);
+            // The wall tiles are rebuilt a moment after generation: no edges yet means try again next check.
+            if (wallShadows && CreateWallShadows(room) == 0) shownRoom = null;
+            if (roomLight) CreateRoomLight(room, theme, random);
             LateUpdate(); // Place everything before the first frame is drawn.
         }
 
@@ -209,7 +226,7 @@ namespace GravityRoguelike.World.Visuals
             var renderer = new GameObject(layerName).AddComponent<SpriteRenderer>();
             renderer.transform.SetParent(roomRoot, false);
             renderer.sprite = sprite;
-            renderer.sharedMaterial = VfxAssets.GlowMaterial; // Unlit: faint silhouettes even in the dark.
+            renderer.sharedMaterial = LitMaterial(); // Lit: only shows where a light reaches, dark otherwise.
             renderer.color = color;
             renderer.sortingOrder = order;
             renderer.maskInteraction = Swallowed;
@@ -240,7 +257,7 @@ namespace GravityRoguelike.World.Visuals
                 var renderer = new GameObject($"Fog {i + 1}").AddComponent<SpriteRenderer>();
                 renderer.transform.SetParent(roomRoot, false);
                 renderer.sprite = VfxAssets.SoftCircle;
-                renderer.sharedMaterial = VfxAssets.GlowMaterial;
+                renderer.sharedMaterial = LitMaterial();
                 renderer.color = theme.fog;
                 renderer.sortingOrder = FogOrder;
                 renderer.maskInteraction = Swallowed;
@@ -329,6 +346,17 @@ namespace GravityRoguelike.World.Visuals
             velocity.z = new ParticleSystem.MinMaxCurve(0f); // All three axes must use the same curve mode.
         }
 
+        private static Material litMaterial;
+
+        // Parallax and fog take the sprite's own texture; lit, so they disappear in the dark.
+        private static Material LitMaterial()
+        {
+            if (litMaterial != null) return litMaterial;
+            Shader lit = Shader.Find("Universal Render Pipeline/2D/Sprite-Lit-Default");
+            litMaterial = lit != null ? new Material(lit) { name = "Atmosphere Lit" } : VfxAssets.GlowMaterial;
+            return litMaterial;
+        }
+
         // Lit, so dust only shows inside the player light: atmospheric instead of noisy.
         private static Material DustMaterial()
         {
@@ -337,6 +365,74 @@ namespace GravityRoguelike.World.Visuals
             if (lit == null) return dustMaterial = VfxAssets.ParticleMaterial;
             dustMaterial = new Material(lit) { name = "Atmosphere Dust", mainTexture = VfxAssets.SoftCircle.texture };
             return dustMaterial;
+        }
+
+        // ---- Room light and wall shadows ----
+
+        private bool Solid(Tilemap walls, int x, int y) => walls.HasTile(new Vector3Int(x, y, 0));
+
+        // An invisible key light at a seeded open spot next to a wall, away from the room centre:
+        // light comes from one side, so ledges throw long shadows across the room.
+        private void CreateRoomLight(RoomData room, RoomTheme theme, System.Random random)
+        {
+            Tilemap walls = tiles != null ? tiles.Walls : null;
+            if (walls == null) return;
+            RectInt bounds = room.Bounds;
+            Vector2 centre = roomRect.center;
+            float minDistance = 0.35f * Mathf.Min(roomRect.width, roomRect.height);
+            var candidates = new List<Vector3Int>();
+            for (int y = bounds.yMin + 1; y < bounds.yMax - 1; y++)
+            for (int x = bounds.xMin + 1; x < bounds.xMax - 1; x++)
+            {
+                if (Solid(walls, x, y)) continue;
+                bool nearWall = Solid(walls, x + 1, y) || Solid(walls, x - 1, y) || Solid(walls, x, y + 1) || Solid(walls, x, y - 1);
+                if (!nearWall) continue;
+                var cell = new Vector3Int(x, y, 0);
+                if (Vector2.Distance(walls.GetCellCenterWorld(cell), centre) >= minDistance) candidates.Add(cell);
+            }
+            Vector3 spot = candidates.Count > 0
+                ? walls.GetCellCenterWorld(candidates[random.Next(candidates.Count)])
+                : (Vector3)centre;
+
+            var light = new GameObject("Room Light 2D").AddComponent<Light2D>();
+            light.transform.SetParent(roomRoot, false);
+            light.transform.SetPositionAndRotation(new Vector3(spot.x, spot.y, 0f), Quaternion.identity);
+            light.lightType = Light2D.LightType.Point;
+            light.color = theme.keyLight;
+            light.intensity = theme.keyLightIntensity;
+            float reach = roomRect.size.magnitude * roomLightReach;
+            light.pointLightOuterRadius = reach;
+            light.pointLightInnerRadius = reach * 0.08f;
+            light.falloffIntensity = roomLightFalloff;
+            light.shadowsEnabled = wallShadows;
+            light.shadowIntensity = shadowIntensity;
+            light.shadowSoftness = shadowSoftness;
+        }
+
+        // One 1x1 shadow caster per wall tile that touches open space, only for the visible room.
+        // Interior wall tiles need none: they are always behind an edge tile.
+        private int CreateWallShadows(RoomData room)
+        {
+            Tilemap walls = tiles != null ? tiles.Walls : null;
+            if (walls == null || maxShadowCasters == 0) return -1;
+            var root = new GameObject("Wall Shadows").transform;
+            root.SetParent(roomRoot, false);
+            RectInt bounds = room.Bounds;
+            int count = 0;
+            for (int y = bounds.yMin - 1; y <= bounds.yMax && count < maxShadowCasters; y++)
+            for (int x = bounds.xMin - 1; x <= bounds.xMax && count < maxShadowCasters; x++)
+            {
+                if (!Solid(walls, x, y)) continue;
+                bool edge = !Solid(walls, x + 1, y) || !Solid(walls, x - 1, y) || !Solid(walls, x, y + 1) || !Solid(walls, x, y - 1);
+                if (!edge) continue;
+                // Without a renderer, ShadowCaster2D builds a 1x1 world-unit box around its position: one tile.
+                var go = new GameObject("Shadow");
+                go.transform.SetParent(root, false);
+                go.transform.position = walls.GetCellCenterWorld(new Vector3Int(x, y, 0));
+                go.AddComponent<ShadowCaster2D>();
+                count++;
+            }
+            return count;
         }
 
         // ---- Black hole void ----

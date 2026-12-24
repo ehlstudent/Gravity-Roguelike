@@ -13,7 +13,7 @@ namespace GravityRoguelike.World.Visuals
 
         [Header("Global light (only while a player is in the scene)")]
         [Tooltip("Brightness of everything the player light does not reach.")]
-        [Range(0f, 1f)] public float globalIntensity = 0.2f;
+        [Range(0f, 1f)] public float globalIntensity = 0.02f;
         public Color globalColor = new Color(0.62f, 0.55f, 0.85f);
         [Tooltip("Seconds to fade between menu brightness and the dark run.")]
         [Min(0f)] public float fadeTime = 0.8f;
@@ -22,13 +22,14 @@ namespace GravityRoguelike.World.Visuals
         public Color playerColor = new Color(1f, 0.93f, 0.82f);
         [Min(0f)] public float playerIntensity = 1.1f;
         [Tooltip("Fully lit inside this radius (world units).")]
-        [Min(0f)] public float playerInnerRadius = 7.5f;
+        [Min(0f)] public float playerInnerRadius = 2.5f;
         [Tooltip("The light fades out until this radius (world units).")]
-        [Min(0.1f)] public float playerOuterRadius = 15f;
+        [Min(0.1f)] public float playerOuterRadius = 10f;
         [Tooltip("0 = soft fade, 1 = hard edge.")]
         [Range(0f, 1f)] public float playerFalloff = 0.6f;
         [Tooltip("Shadows from walls. Off by default: generated rooms make them expensive.")]
         public bool playerShadows;
+        [Range(0f, 1f)] public float playerShadowIntensity = 0.9f;
 
         private static LightingProfile cached;
 

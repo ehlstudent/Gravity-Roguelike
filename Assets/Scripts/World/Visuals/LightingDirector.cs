@@ -121,6 +121,7 @@ namespace GravityRoguelike.World.Visuals
             playerLight.pointLightOuterRadius = profile.playerOuterRadius;
             playerLight.falloffIntensity = profile.playerFalloff;
             playerLight.shadowsEnabled = profile.playerShadows;
+            playerLight.shadowIntensity = profile.playerShadowIntensity;
         }
 
         private static Light2D FindGlobalLight()

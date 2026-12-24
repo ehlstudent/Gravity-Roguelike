@@ -34,13 +34,16 @@ namespace GravityRoguelike.World.Visuals
         [SerializeField, Min(0.1f)] private float bossLightRadius = 6f;
 
         [Header("Portals")]
-        [SerializeField, Min(0f)] private float portalOpenIntensity = 1.1f;
-        [SerializeField, Min(0f)] private float portalLockedIntensity = 0.35f;
-        [SerializeField, Min(0.1f)] private float portalRadius = 4.5f;
+        [SerializeField, Min(0f)] private float portalOpenIntensity = 1f;
+        [SerializeField, Min(0f)] private float portalLockedIntensity = 0.4f;
+        [Tooltip("Second light of the room: draws the eye to the exit.")]
+        [SerializeField, Min(0.1f)] private float portalRadius = 8f;
+        [Tooltip("Portals light the room like a real light source, with wall shadows.")]
+        [SerializeField] private bool portalShadows = true;
 
         [Header("Pickups")]
-        [SerializeField, Min(0f)] private float itemLightIntensity = 0.8f;
-        [SerializeField, Min(0.1f)] private float itemLightRadius = 2.5f;
+        [SerializeField, Min(0f)] private float itemLightIntensity = 0.6f;
+        [SerializeField, Min(0.1f)] private float itemLightRadius = 2f;
         [Tooltip("Gold gets an outline only: there can be many coins, and lights are expensive.")]
         [SerializeField] private Color goldColor = new Color(1f, 0.8f, 0.3f);
         [SerializeField, Range(0f, 1f)] private float goldOutlineAlpha = 0.3f;
@@ -104,6 +107,8 @@ namespace GravityRoguelike.World.Visuals
             // Follows the portal: red and dim while locked, its destination colour and bright once open.
             light.colorSource = () => Mood(visual != null ? visual.color : Color.white);
             light.intensitySource = () => portal != null && portal.Locked ? portalLockedIntensity : portalOpenIntensity;
+            light.shadows = portalShadows;
+            light.pulseAmount = 0.08f; // A light source the room depends on should not flicker much.
         }
 
         private void Setup(ItemPickup item)
