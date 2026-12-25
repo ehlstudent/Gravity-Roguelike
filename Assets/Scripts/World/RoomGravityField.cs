@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -11,6 +12,9 @@ namespace GravityRoguelike.World
         [Min(0.01f)] public float minStrength = 9.81f;
         [Min(0.01f)] public float maxStrength = 18f;
         public AnimationCurve strengthByDepth = AnimationCurve.EaseInOut(0, 0, 1, 1);
+        [Min(.25f)] public float horizonTurnDuration = 6f;
+        [Min(1)] public float horizonPeakMultiplier = 1.25f;
+        public AnimationCurve horizonStrengthByDepth = AnimationCurve.Linear(0,0,1,1);
         public AnimationCurve nonSouthChance = AnimationCurve.Linear(0, 0, 1, 0.75f);
         [Min(0)] public float hysteresis = 0.06f;
         [Range(.01f,.5f)] public float minimumSectionFraction = .2f;
@@ -59,6 +63,11 @@ namespace GravityRoguelike.World
         private readonly Rect[] sections = new Rect[4];
         private bool verticalFirst;
         private float primary, secondaryA, secondaryB;
+        public bool IsHorizon { get; private set; }
+        public int ConvergingConfiguration { get; private set; }
+        private readonly float[] revertAt = new float[4];
+        private Coroutine reverting;
+        private static readonly WaitForFixedUpdate PhysicsTick = new WaitForFixedUpdate();
 
         public void Initialize(Rect bounds, int configuration, Vector2 entry, FractureSettings settings, int layoutSeed = 0)
         {
@@ -97,9 +106,35 @@ namespace GravityRoguelike.World
             depthRadius = Mathf.Max(far.magnitude, 0.001f);
         }
 
-        internal void SetInitialDirections(int configuration) => Configuration = configuration;
+        internal void ConfigureHorizon(bool horizon)
+        {
+            IsHorizon = horizon;
+            if (!horizon) return;
+            int baseline = 0;
+            for (int i=0;i<sections.Length;i++)
+            {
+                Vector2 toCenter = Bounds.center-sections[i].center;
+                var dir = Mathf.Abs(toCenter.x)>Mathf.Abs(toCenter.y)
+                    ? (toCenter.x>0 ? GravityDirection.Right : GravityDirection.Left)
+                    : (toCenter.y>0 ? GravityDirection.Up : GravityDirection.Down);
+                baseline |= (int)dir << (2*i);
+            }
+            ConvergingConfiguration = baseline;
+        }
 
-        private void OnDisable() => fields.Remove(this);
+        internal void SetInitialDirections(int configuration)
+        {
+            Configuration = IsHorizon ? ConvergingConfiguration : configuration;
+            Array.Clear(revertAt,0,revertAt.Length);
+        }
+
+        private void OnDisable()
+        {
+            fields.Remove(this);
+            if (reverting != null) StopCoroutine(reverting);
+            reverting = null;
+            if (IsHorizon) SetInitialDirections(ConvergingConfiguration);
+        }
         private void OnEnable() { if (Settings != null && !fields.Contains(this)) fields.Add(this); }
         public static RoomGravityField At(Vector2 position)
         {
@@ -171,15 +206,57 @@ namespace GravityRoguelike.World
             return new GravitySection(sections[index], DirectionAt(Configuration, index));
         }
         public float Depth01(Vector2 position) => Mathf.Clamp01(Vector2.Distance(Entry, position) / depthRadius);
-        public float Strength(Vector2 position) => Mathf.Lerp(Settings.minStrength, Mathf.Max(Settings.minStrength, Settings.maxStrength),
-            Settings.strengthByDepth.Evaluate(Depth01(position)));
+        public float Strength(Vector2 position)
+        {
+            float peak = Mathf.Max(Settings.minStrength,Settings.maxStrength);
+            var curve = IsHorizon ? Settings.horizonStrengthByDepth : Settings.strengthByDepth;
+            if (IsHorizon) peak *= Mathf.Max(1f,Settings.horizonPeakMultiplier);
+            return Mathf.Lerp(Settings.minStrength,peak,curve.Evaluate(Depth01(position)));
+        }
         public Vector2 GetGravity(Vector2 position, int previous = -1) =>
             (Vector2)Axis(DirectionAt(Configuration, SectionAt(position, previous))) * Strength(position);
         public void Rotate(int section, bool clockwise) => Rotate(section, clockwise ? GravityTurn.Left : GravityTurn.Right);
         public void Rotate(int section, GravityTurn move)
         {
             Configuration = Turn(Configuration, section, move);
+            if (IsHorizon)
+            {
+                bool changed = DirectionAt(Configuration,section) != DirectionAt(ConvergingConfiguration,section);
+                float delay = GravityRotator.Instance != null ? GravityRotator.Instance.SwitchDelay : 0f;
+                revertAt[section] = changed ? Time.time + Settings.horizonTurnDuration + delay : 0;
+                if (changed && reverting == null) reverting = StartCoroutine(RevertTurns());
+            }
             OnSectionGravityChanged?.Invoke(section, DirectionAt(Configuration, section));
+        }
+
+        public float ReturnPreview(int section)
+        {
+            if (!IsHorizon || revertAt[section] == 0) return 0;
+            float warning = Mathf.Max(.45f,GravityRotator.Instance != null ? GravityRotator.Instance.SwitchDelay : 0f);
+            return Mathf.Clamp01(1-(revertAt[section]-Time.time)/warning);
+        }
+
+        private IEnumerator RevertTurns()
+        {
+            bool pending;
+            do
+            {
+                yield return PhysicsTick;
+                pending = false;
+                for (int i=0;i<4;i++)
+                {
+                    if (revertAt[i]==0) continue;
+                    var rotator = GravityRotator.Instance;
+                    if (Time.time<revertAt[i] || (rotator != null && rotator.PendingField==this && rotator.PendingSection==i))
+                    { pending = true; continue; }
+                    int shift = 2*i;
+                    int mask = 3 << shift;
+                    Configuration = (Configuration & ~mask) | (ConvergingConfiguration & mask);
+                    revertAt[i] = 0;
+                    OnSectionGravityChanged?.Invoke(i,DirectionAt(Configuration,i));
+                }
+            } while (pending);
+            reverting = null;
         }
         internal void Enter(GravityBody body, int from, int to) => OnSectionEntered?.Invoke(body, from, to);
 

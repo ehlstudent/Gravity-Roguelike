@@ -90,7 +90,10 @@ namespace GravityRoguelike.Combat
             Vector2 acceleration = field.GetGravity(position);
             float ratio = acceleration.magnitude / Mathf.Max(.01f, field.Settings.minStrength);
             float limit = terminalSpeed * (1f + (ratio - 1f) * field.Settings.terminalSpeedFactor);
-            gravity = Vector2.ClampMagnitude(gravity + acceleration * (gravityInfluence * dt), limit);
+            acceleration *= gravityInfluence;
+            if (GravityRoguelike.World.Visuals.BlackHoleBackdrop.HasProjectilePull)
+                acceleration += GravityRoguelike.World.Visuals.BlackHoleBackdrop.ProjectilePull(acceleration.magnitude);
+            gravity = Vector2.ClampMagnitude(gravity + acceleration * dt, limit);
             return aimed + gravity;
         }
 

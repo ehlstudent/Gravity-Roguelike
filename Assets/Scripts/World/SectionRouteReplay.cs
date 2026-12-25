@@ -106,6 +106,7 @@ namespace GravityRoguelike.World
             var borderDelay = new BorderGravityDelay();
             float dt = Time.fixedDeltaTime, now = 0f;
             int gravitySection = -1;
+            float deadline = float.PositiveInfinity;
             for (int leg = 0; leg < path.Count; leg++)
             {
                 int requestedSection = section;
@@ -118,8 +119,13 @@ namespace GravityRoguelike.World
                     if (leg > 0 && tick == delayTicks)
                     {
                         config = RoomGravityField.Turn(config, requestedSection, turns[leg-1]);
+                        // Conservative witness: finish before even the first possible revert.
+                        // Never extend this bound for repeated turns or the telegraph delay.
+                        if (field.IsHorizon && float.IsPositiveInfinity(deadline))
+                            deadline = now + field.Settings.horizonTurnDuration - 2*dt;
                         body.WakeUp();
                     }
+                    if (now+dt >= deadline) return false;
                     int next = field.SectionAt(body.position, section);
                     // Same border delay as GravityBody: a crossed section's gravity takes over only after the delay.
                     int nextGravity = borderDelay.Step(config, next, field.Settings.borderGravityDelay, now);

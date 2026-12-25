@@ -10,6 +10,8 @@ GameObject:
   m_Component:
   - component: {fileID: 759544542291109714}
   - component: {fileID: 497959326535015633}
+  - component: {fileID: 89100301}
+  - component: {fileID: 89100302}
   m_Layer: 0
   m_Name: BlackHoleBackdrop
   m_TagString: Untagged
@@ -708,7 +710,7 @@ SpriteRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: f3c74d7878bf7b84eb103256c7d5d471, type: 2}
+  - {fileID: 2100000, guid: 74b83b0610df42f3aab2f3cc3c76602b, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -775,3 +777,32 @@ Transform:
   - {fileID: 598950291439726008}
   m_Father: {fileID: 759544542291109714}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &89100301
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1240642133216324814}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b4269dffc8b6eb6408e18a32b19815dd, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::GravityRoguelike.World.Visuals.BlackHoleProgress
+--- !u!114 &89100302
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1240642133216324814}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8da9eaf4721440ab916a5b2b19cf3bba, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::GravityRoguelike.World.Visuals.BlackHoleDebris
+  fragments:
+  - {fileID: 1887494081247492234, guid: 637e69c84d4906245ab000a287d83b6d, type: 3}
+  - {fileID: 2007986136508003152, guid: 637e69c84d4906245ab000a287d83b6d, type: 3}
+  - {fileID: -5091828049805951605, guid: 637e69c84d4906245ab000a287d83b6d, type: 3}
+  - {fileID: -4209556597541047147, guid: 637e69c84d4906245ab000a287d83b6d, type: 3}

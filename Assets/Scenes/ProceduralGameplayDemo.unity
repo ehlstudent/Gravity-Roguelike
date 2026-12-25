@@ -323,6 +323,7 @@ MonoBehaviour:
   enemyGrid: {fileID: 61009902}
   bossPrefab: {fileID: 4592646363377531318, guid: 153cba0a8e2671141b90ed462dc51fee, type: 3}
   fracturedGravity: 1
+  eventHorizonFinalRoom: 1
   fracture:
     minStrength: 9.81
     maxStrength: 18
