@@ -634,8 +634,8 @@ namespace GravityRoguelike.World
             if (depth > 0)
             {
                 returnPortal.transform.position = room.Spawn;
-                returnPortal.PrepareChoice(EncounterType.Normal, options[depth - 1][run.PreviousOption].Departure);
-                returnPortal.GetComponent<SpriteRenderer>().color = Color.cyan;
+                var previous = options[depth - 1][run.PreviousOption];
+                returnPortal.PrepareChoice(previous.Type, previous.Departure);
             }
             returnPortal.gameObject.SetActive(depth > 0);
             economy?.Enter(depth, IsMerchantRoom);

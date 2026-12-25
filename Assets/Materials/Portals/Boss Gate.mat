@@ -1,0 +1,61 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Boss Gate
+  m_Shader: {fileID: 4800000, guid: cf01fbf53c555f36b1145176fd843ce0, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _Noise:
+        m_Texture: {fileID: 2800000, guid: f0ac37d5342752a796f6f59302beec5c, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Fault:
+        m_Texture: {fileID: 2800000, guid: 5a32422366365962b1019b06d6b51c51, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Flow:
+        m_Texture: {fileID: 2800000, guid: 5684ffaa026f5518bd4926a57930bc3f, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _Fracture: 0.96
+    - _SwirlSpeed: 0.17
+    - _SwirlStrength: 6.1
+    - _NoiseScale: 2.1
+    - _Glow: 0.38
+    - _PulseSpeed: 0.14
+    - _PulseAmount: 0.068
+    - _Darkness: 0.97
+    - _CrackWidth: 0.027
+    - _CrackGlow: 0.59
+    - _Pixelate: 1
+    m_Colors:
+    - _OrbAxes: {r: 1, g: 0.94, b: 12, a: 0}
+    - _Occulter: {r: 0.04, g: 0.04, b: 0.57, a: 0}
+    - _Primary: {r: 0.39, g: 0.26, b: 0.56, a: 1}
+    - _Secondary: {r: 0.35, g: 0.15, b: 0.21, a: 1}
+    - _EdgeColor: {r: 0.62, g: 0.54, b: 0.73, a: 1}
+    - _SectorOffset: {r: -1.3, g: 1.12, b: 2, a: -1.8}
+    - _SectorSpeed: {r: 0.63, g: 1.3, b: 0.8, a: 1.45}
+    - _PixelGrid: {r: 64, g: 64, b: 0, a: 0}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

@@ -1,0 +1,61 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Market Gate
+  m_Shader: {fileID: 4800000, guid: cf01fbf53c555f36b1145176fd843ce0, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _Noise:
+        m_Texture: {fileID: 2800000, guid: f0ac37d5342752a796f6f59302beec5c, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Fault:
+        m_Texture: {fileID: 2800000, guid: 5a32422366365962b1019b06d6b51c51, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Flow:
+        m_Texture: {fileID: 2800000, guid: 5684ffaa026f5518bd4926a57930bc3f, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _Fracture: 0.025
+    - _SwirlSpeed: 0.1
+    - _SwirlStrength: 3.2
+    - _NoiseScale: 1.35
+    - _Glow: 0.35
+    - _PulseSpeed: 0.15
+    - _PulseAmount: 0.02
+    - _Darkness: 0.66
+    - _CrackWidth: 0.013
+    - _CrackGlow: 0.21
+    - _Pixelate: 1
+    m_Colors:
+    - _OrbAxes: {r: 0.64, g: 0.98, b: -28, a: 0}
+    - _Occulter: {r: 0, g: 0, b: 0, a: 0}
+    - _Primary: {r: 0.94, g: 0.65, b: 0.22, a: 1}
+    - _Secondary: {r: 0.57, g: 0.28, b: 0.1, a: 1}
+    - _EdgeColor: {r: 1, g: 0.81, b: 0.45, a: 1}
+    - _SectorOffset: {r: -0.2, g: 0.18, b: 0.11, a: -0.14}
+    - _SectorSpeed: {r: 0.97, g: 1.02, b: 1, a: 0.98}
+    - _PixelGrid: {r: 64, g: 64, b: 0, a: 0}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1
