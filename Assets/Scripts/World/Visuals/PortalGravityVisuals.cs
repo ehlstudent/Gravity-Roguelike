@@ -7,6 +7,10 @@ namespace GravityRoguelike.World.Visuals
     [DisallowMultipleComponent, RequireComponent(typeof(Portal))]
     public sealed class PortalGravityVisuals : MonoBehaviour
     {
+        private enum PortalDesign { ClassicOrbs, IllustratedRifts }
+        [SerializeField] private PortalDesign portalDesign;
+        [SerializeField] private Material riftMaterial;
+        [SerializeField] private Sprite classicOrb;
         [SerializeField] private PortalTypeDefinition normal, hard, market, boss;
         [SerializeField] private SpriteRenderer opening;
         [SerializeField] private Material sigilMaterial;
@@ -31,6 +35,7 @@ namespace GravityRoguelike.World.Visuals
         private ParticleSystem motes, haze;
         private float clock, angle, startAngle, targetAngle, turnTime, nextTurn, nextPlayerLookup, lift;
         private bool placed, locked;
+        private PortalDesign appliedDesign;
         private static readonly int Phase = Shader.PropertyToID("_GateTime"), Bias = Shader.PropertyToID("_Bias");
 
         private void Awake()
@@ -92,7 +97,10 @@ namespace GravityRoguelike.World.Visuals
             if (block == null) return; // Configured while inactive; OnEnable reads the final destination.
             locked = isLocked;
             style = type switch { EncounterType.Hard => hard, EncounterType.Merchant => market, EncounterType.Boss => boss, _ => normal };
-            opening.sharedMaterial = style.surface;
+            appliedDesign = portalDesign;
+            bool useRift = portalDesign == PortalDesign.IllustratedRifts && style.riftSprite != null && riftMaterial != null;
+            opening.sprite = useRift ? style.riftSprite : classicOrb;
+            opening.sharedMaterial = useRift ? riftMaterial : style.surface;
             opening.color = locked ? new Color(.52f,.52f,.6f) : Color.white;
             block.SetColor("_Primary",style.primary);
             block.SetColor("_Secondary",style.secondary);
@@ -110,6 +118,7 @@ namespace GravityRoguelike.World.Visuals
         private void LateUpdate()
         {
             if (style == null) return;
+            if (portalDesign != appliedDesign) SetAppearance(portal.Destination,portal.Locked);
             if (view == null) view = Camera.main;
             if (view != null && view.orthographic)
             {

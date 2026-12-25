@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: Market Gate
   m_EditorClassIdentifier: Assembly-CSharp::GravityRoguelike.World.Visuals.PortalTypeDefinition
   surface: {fileID: 2100000, guid: 576f325ccd045bbfa5bf80874fd6abb2, type: 2}
+  riftSprite: {fileID: 21300000, guid: 2d99ff13ec8f41ad9f88030ca121a0b6, type: 3}
   primary: {r: 0.94, g: 0.65, b: 0.22, a: 1}
   secondary: {r: 0.57, g: 0.28, b: 0.1, a: 1}
   rim: {r: 1, g: 0.81, b: 0.45, a: 1}

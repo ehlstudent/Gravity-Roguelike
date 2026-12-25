@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: Normal Gate
   m_EditorClassIdentifier: Assembly-CSharp::GravityRoguelike.World.Visuals.PortalTypeDefinition
   surface: {fileID: 2100000, guid: 1628d7fb66c55a1d919b65e7224b8f9b, type: 2}
+  riftSprite: {fileID: 21300000, guid: 4441b14181d34d709a05b5f653fb2c82, type: 3}
   primary: {r: 0.16, g: 0.71, b: 0.88, a: 1}
   secondary: {r: 0.34, g: 0.21, b: 0.65, a: 1}
   rim: {r: 0.48, g: 0.82, b: 0.96, a: 1}

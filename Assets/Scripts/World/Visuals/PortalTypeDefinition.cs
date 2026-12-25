@@ -7,6 +7,7 @@ namespace GravityRoguelike.World.Visuals
     {
         public const int MaxFogParticles = 32;
         public Material surface;
+        public Sprite riftSprite;
         public Color primary, secondary, rim;
         [Range(0,1)] public float fracture = .5f;
         [Min(0)] public float lightRadius = 1.6f;
