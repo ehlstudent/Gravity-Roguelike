@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using GravityRoguelike.Economy;
 using UnityEngine;
@@ -12,9 +13,11 @@ namespace GravityRoguelike.Combat
         [Header("Input and animation")]
         [SerializeField] private InputActionReference attackAction;
         [SerializeField] private InputActionReference stabAction;
-        [Tooltip("Second sword only: follows this sword, swinging at the same time in the opposite direction. " +
+        [Tooltip("Second sword only: repeats this sword's attacks a moment later. " +
             "A follower ignores the input actions above.")]
         [SerializeField] private Sword leaderSword;
+        [Tooltip("Second sword only: seconds after the leader. Shrinks with faster attacks.")]
+        [SerializeField, Min(0f)] private float followDelay = 0.2f;
         [Tooltip("Origin for checking whether level geometry blocks an attack.")]
         [SerializeField] private Transform slashAnimSpawnPoint;
         [SerializeField, Min(0.01f)] private float attackDuration = 0.42f;
@@ -35,8 +38,13 @@ namespace GravityRoguelike.Combat
         [SerializeField] private float stabHitBoxAngle = 0f;
 
         [Header("Damage")]
+        [Tooltip("Tip of the blade.")]
         [SerializeField] private Transform hitPoint;
-        [SerializeField, Min(0.01f)] private float hitRadius = 0.45f;
+        [Tooltip("Hilt end of the blade. The slash hitbox reaches from here to the hit point. " +
+            "Empty = this sword's own position.")]
+        [SerializeField] private Transform bladeBase;
+        [Tooltip("Half the thickness of the slash hitbox.")]
+        [SerializeField, Min(0.01f)] private float hitRadius = 0.2f;
         [SerializeField, Min(1)] private int damage = 1;
         [Tooltip("Only colliders on these layers with a Health component on a parent can be hit.")]
         [SerializeField] private LayerMask targetLayers = 1;
@@ -46,7 +54,7 @@ namespace GravityRoguelike.Combat
 
 #if UNITY_EDITOR
         [Header("Scene view")]
-        [Tooltip("When selected, draw the actual slash circle (red) and stab box (yellow).")]
+        [Tooltip("When selected, draw the actual slash capsule (red) and stab box (yellow).")]
         [SerializeField] private bool showAttackGizmos = true;
 #endif
 
@@ -144,6 +152,7 @@ namespace GravityRoguelike.Combat
             globalUpgrades = GlobalUpgrades.FindFor(this);
         }
 
+        /// <summary>Starts listening to the leader sword or to the input actions.</summary>
         private void OnEnable()
         {
             // A follower is driven by its leader instead of by input.
@@ -172,6 +181,7 @@ namespace GravityRoguelike.Combat
             }
         }
 
+        /// <summary>Stops listening and cancels a running attack.</summary>
         private void OnDisable()
         {
             if (leaderSword != null)
@@ -188,6 +198,7 @@ namespace GravityRoguelike.Combat
                 ownedAttackAction = null;
             }
 
+            StopAllCoroutines(); // Drops a follow-up attack that has not started yet.
             CancelAttack();
             if (ownedStabAction != null)
             {
@@ -198,23 +209,43 @@ namespace GravityRoguelike.Combat
             }
         }
 
+        /// <summary>Input callback for the slash.</summary>
         private void OnAttack(InputAction.CallbackContext context)
         {
             TryAttack();
         }
 
-        /// <summary>Leader started a swing: swing the opposite way, right now.</summary>
+        /// <summary>Leader started a swing: swing the same way shortly after.</summary>
         private void OnLeaderSlashStarted(float duration)
         {
-            // The leader has already flipped its direction when this event fires.
-            TryAttack(!leaderSword.IsSwingingUp);
+            float delay = followDelay * duration / leaderSword.attackDuration;
+            StartCoroutine(FollowAttack(delay, false, leaderSword.IsSwingingUp));
         }
 
-        /// <summary>Leader started a stab: stab as well.</summary>
-        private void OnLeaderStabStarted(float duration) => TryStab();
+        /// <summary>Leader started a stab: stab shortly after.</summary>
+        private void OnLeaderStabStarted(float duration)
+        {
+            float delay = followDelay * duration / leaderSword.stabDuration;
+            StartCoroutine(FollowAttack(delay, true, false));
+        }
+
+        /// <summary>Waits, then performs the follower's attack.</summary>
+        private IEnumerator FollowAttack(float delay, bool stab, bool goUp)
+        {
+            yield return new WaitForSeconds(delay);
+            while (IsAttacking) yield return null; // Let the previous attack finish first.
+            if (stab) TryStab();
+            else TryAttack(goUp);
+        }
 
         /// <summary>Starts one alternating swing if ready. Animation events gate damage.</summary>
-        public bool TryAttack() => TryAttack(!swingUp);
+        public bool TryAttack()
+        {
+            if (leaderSword != null)
+                return TryAttack(leaderSword.IsSwingingUp);
+
+            return TryAttack(!swingUp);
+        }
 
         /// <summary>Starts a swing in the given direction (true = bottom-up) if ready.</summary>
         private bool TryAttack(bool goUp)
@@ -227,6 +258,7 @@ namespace GravityRoguelike.Combat
             return true;
         }
 
+        /// <summary>Input callback for the stab.</summary>
         private void OnStab(InputAction.CallbackContext context) => TryStab();
 
         /// <summary>Uses the same cooldown, damage and item bonuses as swings.</summary>
@@ -238,9 +270,13 @@ namespace GravityRoguelike.Combat
             return true;
         }
 
+        /// <summary>Checks cooldown and setup, then starts the timing of an attack.</summary>
         private bool TryBeginAttack(bool stab)
         {
-            if (MerchantShopUI.BlocksInput || !isActiveAndEnabled || IsAttacking || Time.time < nextAttackAt) return false;
+            // The leader's cooldown already limits a follower. A second timer would sometimes
+            // swallow its attack because of small frame timing differences.
+            bool coolingDown = leaderSword == null && Time.time < nextAttackAt;
+            if (MerchantShopUI.BlocksInput || !isActiveAndEnabled || IsAttacking || coolingDown) return false;
             if (animator == null || animator.runtimeAnimatorController == null ||
                 slashAnimSpawnPoint == null || hitPoint == null ||
                 wielder == null || attackDuration <= 0f || attackCooldown < 0f ||
@@ -266,14 +302,23 @@ namespace GravityRoguelike.Combat
             // 1 = normal, 0.85 = the whole attack cycle is 15% shorter.
             float interval = GlobalUpgrades.IntervalFor(globalUpgrades);
             currentAttackDuration = (stab ? stabDuration : attackDuration / SpeedMultiplier) * interval;
-            nextAttackAt = Time.time + attackCooldown * interval; 
+            nextAttackAt = Time.time + attackCooldown * interval;
             attackStartedAt = Time.time;
             animator.speed = 1f / currentAttackDuration; // Attack clips use a one-second timeline.
-            if (swingVisual != null) swingVisual.enabled = !stab;
-            if (stabVisual != null) stabVisual.enabled = stab;
+            ShowStabVisual(stab);
             return true;
         }
 
+        /// <summary>Switches between swing and stab sprite. Does nothing unless there are two different
+        /// renderers, so a sword can never hide its only sprite.</summary>
+        private void ShowStabVisual(bool stab)
+        {
+            if (swingVisual == null || stabVisual == null || swingVisual == stabVisual) return;
+            swingVisual.enabled = !stab;
+            stabVisual.enabled = stab;
+        }
+
+        /// <summary>Deals damage while the hit window is open and ends stuck attacks.</summary>
         private void LateUpdate()
         {
             if (!IsAttacking) return;
@@ -288,10 +333,13 @@ namespace GravityRoguelike.Combat
 
         // Keep the existing clip event names and hit timing, without spawning a VFX.
         public void SwingUpFlipAnim() => OpenSlashHitWindow();
+        /// <summary>Animation event of the downward swing.</summary>
         public void SwingDownFlipAnim() => OpenSlashHitWindow();
 
+        /// <summary>Animation event: stops dealing damage.</summary>
         public void CloseHitWindow() => hitWindowOpen = false;
 
+        /// <summary>Starts dealing slash damage.</summary>
         public void OpenSlashHitWindow()
         {
             if (IsAttacking && !IsStabbing) hitWindowOpen = true;
@@ -303,6 +351,7 @@ namespace GravityRoguelike.Combat
             if (IsAttacking && IsStabbing) hitWindowOpen = true;
         }
 
+        /// <summary>Animation event: ends the attack and notifies listeners.</summary>
         public void FinishAttack()
         {
             bool wasSlashing = IsAttacking && !IsStabbing;
@@ -310,12 +359,12 @@ namespace GravityRoguelike.Combat
             IsAttacking = false;
             bool wasStabbing = IsStabbing;
             IsStabbing = false;
-            if (swingVisual != null) swingVisual.enabled = true;
-            if (stabVisual != null) stabVisual.enabled = false;
+            ShowStabVisual(false);
             if (wasStabbing) StabFinished?.Invoke();
             if (wasSlashing) SlashFinished?.Invoke();
         }
 
+        /// <summary>Damages every new target inside the current hitbox.</summary>
         private void DamageTargets()
         {
             // The swing and holder move in animation/LateUpdate, after the physics tick.
@@ -323,14 +372,18 @@ namespace GravityRoguelike.Combat
             ContactFilter2D filter = new ContactFilter2D();
             filter.SetLayerMask(targetLayers);
             filter.useTriggers = true;
-            Transform point = IsStabbing ? stabHitPoint : hitPoint;
-            Vector2 hitOrigin = point.position;
+            Vector2 hitOrigin;
             if (IsStabbing)
             {
                 GetStabHitBox(out hitOrigin, out Vector2 size, out float angle);
                 Physics2D.OverlapBox(hitOrigin, size, angle, filter, hitColliders);
             }
-            else Physics2D.OverlapCircle(point.position, hitRadius * WidthMultiplier, filter, hitColliders);
+            else
+            {
+                GetSlashCapsule(out hitOrigin, out Vector2 size, out float angle);
+                Physics2D.OverlapCapsule(hitOrigin, size, CapsuleDirection2D.Horizontal, angle,
+                    filter, hitColliders);
+            }
             foreach (Collider2D candidate in hitColliders)
             {
                 Health health = candidate.GetComponentInParent<Health>();
@@ -352,6 +405,7 @@ namespace GravityRoguelike.Combat
             }
         }
 
+        /// <summary>Aborts the attack and returns the animator to Idle.</summary>
         private void CancelAttack()
         {
             FinishAttack();
@@ -364,6 +418,24 @@ namespace GravityRoguelike.Combat
                 if (stabAction != null) animator.ResetTrigger(StabParameter);
                 if (animator.isActiveAndEnabled) animator.Play("Idle", 0, 0f);
             }
+        }
+
+        /// <summary>The two ends of the blade in world space.</summary>
+        private void GetBladeEnds(out Vector2 start, out Vector2 tip)
+        {
+            start = bladeBase != null ? bladeBase.position : transform.position;
+            tip = hitPoint.position;
+        }
+
+        /// <summary>Capsule lying along the blade, used for slash damage.</summary>
+        private void GetSlashCapsule(out Vector2 center, out Vector2 size, out float angle)
+        {
+            GetBladeEnds(out Vector2 start, out Vector2 tip);
+            Vector2 blade = tip - start;
+            float radius = hitRadius * WidthMultiplier;
+            center = (start + tip) * 0.5f;
+            size = new Vector2(blade.magnitude + 2f * radius, 2f * radius);
+            angle = Mathf.Atan2(blade.y, blade.x) * Mathf.Rad2Deg;
         }
 
         // Use the animated, serialized StabHitPoint transform for both query and drawing.
@@ -379,6 +451,7 @@ namespace GravityRoguelike.Combat
         }
 
 #if UNITY_EDITOR
+        /// <summary>Draws the hitboxes in the Scene view.</summary>
         private void OnDrawGizmosSelected()
         {
             if (!showAttackGizmos) return;
@@ -389,7 +462,13 @@ namespace GravityRoguelike.Combat
             {
                 // The hit point follows the actual alternating swing and the holder's aim.
                 Gizmos.color = Color.red;
-                Gizmos.DrawWireSphere(hitPoint.position, hitRadius * WidthMultiplier);
+                GetBladeEnds(out Vector2 start, out Vector2 tip);
+                float radius = hitRadius * WidthMultiplier;
+                Vector2 side = Vector2.Perpendicular(tip - start).normalized * radius;
+                Gizmos.DrawWireSphere(start, radius);
+                Gizmos.DrawWireSphere(tip, radius);
+                Gizmos.DrawLine(start + side, tip + side);
+                Gizmos.DrawLine(start - side, tip - side);
             }
             if (stabHitPoint != null)
             {
