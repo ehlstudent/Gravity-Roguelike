@@ -17,6 +17,9 @@ namespace GravityRoguelike.World.Visuals
         [SerializeField] private Camera viewCamera;
         [Tooltip("Fixed In World: the black hole hangs still behind the current room's centre. Follow Camera: the old drifting behaviour.")]
         [SerializeField] private Placement placement = Placement.FixedInWorld;
+        [Tooltip("Fixed In World only: share of the camera movement the black hole follows. 0 = moves exactly like the " +
+                 "cave (looks close), higher values let it lag behind and stay longer in view.")]
+        [SerializeField, Range(0f, 1f)] private float depthFollow = 0.25f;
         [Tooltip("Optional generated run. Its current room centre takes priority over the preview anchor.")]
         [SerializeField] private ProceduralGameplayDemo generatedRun;
         [Tooltip("Optional read-only room anchor. Without one, the camera's global position supplies the viewing angle.")]
@@ -68,6 +71,19 @@ namespace GravityRoguelike.World.Visuals
         }
         internal static bool HasProjectilePull => pullSource != null;
 
+        [Header("Dark run")]
+        [Tooltip("Brightness of the sky, black hole, halo and clouds while a player is in the run (menus stay at 1). " +
+                 "Keeps the bright purple from lighting up the dark caves.")]
+        [Range(0, 1), SerializeField] private float runBrightness = 0.45f;
+        [Tooltip("Seconds to fade between menu and run brightness.")]
+        [Min(0), SerializeField] private float runFadeTime = 0.8f;
+        private float dim = 1f;
+        private PlayerController2D runPlayer;
+        private float nextPlayerSearch;
+        private Color skyColor;
+        private SpriteRenderer[] clouds;
+        private Color[] cloudColors;
+
         private Vector2 offset;
         private Vector2 offsetVelocity;
         private bool positioned;
@@ -96,20 +112,55 @@ namespace GravityRoguelike.World.Visuals
             {
                 if (haloProperties == null) haloProperties = new MaterialPropertyBlock();
                 haloRenderer.GetPropertyBlock(haloProperties);
-                haloProperties.SetFloat("_GlowIntensity", Mathf.Min(.75f,glowIntensity));
-                haloProperties.SetFloat("_HaloAlpha", Mathf.Min(.3f,haloAlpha));
+                haloProperties.SetFloat("_GlowIntensity", Mathf.Min(.75f, glowIntensity) * dim);
+                haloProperties.SetFloat("_HaloAlpha", Mathf.Min(.3f, haloAlpha) * dim);
                 haloRenderer.SetPropertyBlock(haloProperties);
             }
             if (discRenderer != null)
-                discRenderer.color = Color.white * new Color(Mathf.Min(.65f,discBrightness),Mathf.Min(.65f,discBrightness),
-                    Mathf.Min(.65f,discBrightness),Mathf.Min(.8f,discOpacity));
+            {
+                float brightness = Mathf.Min(.65f, discBrightness) * dim;
+                discRenderer.color = new Color(brightness, brightness, brightness, Mathf.Min(.8f, discOpacity));
+            }
+            if (sky != null)
+            {
+                if (clouds == null) // First call: remember the authored colours, dimming scales them.
+                {
+                    skyColor = sky.color;
+                    clouds = farClouds != null ? farClouds.GetComponentsInChildren<SpriteRenderer>(true) : new SpriteRenderer[0];
+                    cloudColors = new Color[clouds.Length];
+                    for (int i = 0; i < clouds.Length; i++) cloudColors[i] = clouds[i].color;
+                }
+                sky.color = Dimmed(skyColor);
+                for (int i = 0; i < clouds.Length; i++)
+                    if (clouds[i] != null) clouds[i].color = Dimmed(cloudColors[i]);
+            }
             if (Application.isPlaying && blackHolePullEnabled) pullSource = this;
             else if (pullSource == this) pullSource = null;
             appearanceDirty = false;
         }
 
+        private Color Dimmed(Color original) => new Color(original.r * dim, original.g * dim, original.b * dim, original.a);
+
+        // Fades the backdrop down while a run is on, like LightingDirector does with the global light.
+        private void UpdateRunDim()
+        {
+            if (!Application.isPlaying) return; // The editor preview keeps full brightness.
+            if (runPlayer == null && Time.unscaledTime >= nextPlayerSearch)
+            {
+                nextPlayerSearch = Time.unscaledTime + 0.25f;
+                runPlayer = FindAnyObjectByType<PlayerController2D>();
+            }
+            bool inRun = runPlayer != null && runPlayer.isActiveAndEnabled;
+            float step = runFadeTime > 0f ? Time.unscaledDeltaTime / runFadeTime * (1f - runBrightness) : 1f;
+            float target = inRun ? runBrightness : 1f;
+            float next = Mathf.MoveTowards(dim, target, step);
+            if (!Mathf.Approximately(next, dim)) appearanceDirty = true;
+            dim = next;
+        }
+
         private void LateUpdate()
         {
+            UpdateRunDim();
             if (appearanceDirty) ApplyAppearance();
             if (viewCamera == null) viewCamera = Camera.main;
             if (viewCamera == null || sky == null || blackHole == null) return;
@@ -181,6 +232,8 @@ namespace GravityRoguelike.World.Visuals
                 // Same depth as the rest of the backdrop, but at a fixed world spot and upright in the world:
                 // walking and gravity turns move the view, not the black hole. A new room re-centres it.
                 Vector2 anchor = hasRoom ? roomPosition : worldReferencePoint;
+                // Parallax: far objects slide past slower than the cave, which reads as depth.
+                anchor += (cameraPosition - anchor) * depthFollow;
                 blackHole.SetPositionAndRotation(new Vector3(anchor.x, anchor.y, transform.position.z), Quaternion.identity);
             }
             else
