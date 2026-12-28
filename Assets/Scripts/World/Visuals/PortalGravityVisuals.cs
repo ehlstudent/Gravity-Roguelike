@@ -7,7 +7,7 @@ namespace GravityRoguelike.World.Visuals
     [DisallowMultipleComponent, RequireComponent(typeof(Portal))]
     public sealed class PortalGravityVisuals : MonoBehaviour
     {
-        private enum PortalDesign { ClassicOrbs, IllustratedRifts }
+        private enum PortalDesign { ClassicOrbs, IllustratedRifts, IllustratedRiftsC }
         [SerializeField] private PortalDesign portalDesign;
         [SerializeField] private Material riftMaterial;
         [SerializeField] private Sprite classicOrb;
@@ -98,8 +98,10 @@ namespace GravityRoguelike.World.Visuals
             locked = isLocked;
             style = type switch { EncounterType.Hard => hard, EncounterType.Merchant => market, EncounterType.Boss => boss, _ => normal };
             appliedDesign = portalDesign;
-            bool useRift = portalDesign == PortalDesign.IllustratedRifts && style.riftSprite != null && riftMaterial != null;
-            opening.sprite = useRift ? style.riftSprite : classicOrb;
+            Sprite rift = portalDesign == PortalDesign.IllustratedRiftsC && style.riftSpriteC != null
+                ? style.riftSpriteC : style.riftSprite;
+            bool useRift = portalDesign != PortalDesign.ClassicOrbs && rift != null && riftMaterial != null;
+            opening.sprite = useRift ? rift : classicOrb;
             opening.sharedMaterial = useRift ? riftMaterial : style.surface;
             opening.color = locked ? new Color(.52f,.52f,.6f) : Color.white;
             block.SetColor("_Primary",style.primary);

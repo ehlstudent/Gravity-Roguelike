@@ -172,7 +172,7 @@ MonoBehaviour:
   hard: {fileID: 11400000, guid: a5793fc718bc5edb8597935e4475be27, type: 2}
   market: {fileID: 11400000, guid: 4b43254d8502520f9ee1e94a818d8ee1, type: 2}
   boss: {fileID: 11400000, guid: 654d0a26042454b299609b8e4d5c9c29, type: 2}
-  portalDesign: 1
+  portalDesign: 2
   riftMaterial: {fileID: 2100000, guid: ca52df9176a844c9802645ea2360a39d, type: 2}
   classicOrb: {fileID: 21300000, guid: 7a97433eee6544c8a37e19553b63d702, type: 3}
   opening: {fileID: 980032}
@@ -308,7 +308,7 @@ SpriteRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 0
   m_MaskInteraction: 0
-  m_Sprite: {fileID: 21300000, guid: 4441b14181d34d709a05b5f653fb2c82, type: 3}
+  m_Sprite: {fileID: 21300000, guid: 9d97cb81a8264726b5c4179da807e3f7, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
