@@ -10,6 +10,7 @@ namespace GravityRoguelike.Combat
         public Transform attacker;
         public int amount;              // how much health to remove
         public Vector2 sourcePosition;  // where the hit came from (for knockback direction)
+        public float heavyKnockbackSeconds; // Positive only for a collision-limited heavy impulse.
         public float knockbackForce;    // push strength, 0 = no knockback
     }
 
@@ -48,6 +49,13 @@ namespace GravityRoguelike.Combat
         /// <summary>Clears the static event, which can survive between Play sessions (Reload Domain off).</summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() => AnyDamaged = null;
+
+        // Optional encounter-specific armour, applied after class and shop damage bonuses.
+        internal Func<DamageInfo, DamageInfo> ModifyIncomingHit;
+        internal void ConfigureEncounterHealth(int maximum)
+        {
+            baseMaxHealth = maxHealth = CurrentHealth = Mathf.Max(1, maximum);
+        }
 
         private int baseMaxHealth;
         private float invincibleUntil;   // Time.time until which hits are ignored
@@ -96,6 +104,7 @@ namespace GravityRoguelike.Combat
                 info.amount += Mathf.RoundToInt(run.Value(ShopEffect.Damage));
                 run.Leech();
             }
+            if (ModifyIncomingHit != null) info = ModifyIncomingHit(info);
             CurrentHealth = Mathf.Max(0, CurrentHealth - info.amount);
             Damaged?.Invoke(info);
             AnyDamaged?.Invoke(this, info);

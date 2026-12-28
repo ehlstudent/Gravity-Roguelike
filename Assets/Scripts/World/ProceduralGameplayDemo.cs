@@ -30,12 +30,18 @@ namespace GravityRoguelike.World
         [SerializeField] private RoomGrid enemyGrid;
         [Tooltip("Enable boss offers. Defeat the chosen boss to clear its room.")]
         [SerializeField] private VoidBatBoss bossPrefab;
-        private VoidBatBoss boss;
+        [SerializeField] private SlimeBossController slimeBossPrefab;
+        [SerializeField] private BossFallback bossFallback;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        [SerializeField] private BossOverride forceBoss;
+#endif
+        private Enemy boss;
+        public IBossEncounter CurrentBoss => boss != null ? current?.Encounter : null;
         private Portal returnPortal;
         private CameraFollow2D roomCamera;
         public Portal ReturnPortal => returnPortal;
         public bool CanReturn => playing && CurrentRoomIndex > 0 && !LevelComplete && returnPortal.CanEnter(player);
-        public VoidBatBoss Boss => boss;
+        public VoidBatBoss Boss => boss as VoidBatBoss;
 
         private bool externalRunFlow;
         private BoxCollider2D spawnFootprint;
@@ -169,6 +175,8 @@ namespace GravityRoguelike.World
             public RoomData Room;
             public EncounterType Type;
             public Vector2 Spawn, BossSpawn;
+            public Vector2 SlimeSpawn;
+            public Quaternion SlimeRotation;
             public Vector2[] Exits;
             public GravityEndpointPlacementResult Leg;
             public MerchantStall Stall;
@@ -177,7 +185,8 @@ namespace GravityRoguelike.World
             public bool Visited, Defeated;
             public int Kills;
             public readonly HashSet<Enemy> Survivors = new HashSet<Enemy>();
-            public VoidBatBoss Boss;
+            public Enemy Boss;
+            public IBossEncounter Encounter;
         }
 
         private readonly RoomOption[][] options = new RoomOption[RoomCount][];
@@ -522,6 +531,9 @@ namespace GravityRoguelike.World
             if (type == EncounterType.Boss)
             {
                 if (!TryBossSpawn(room, leg, option.Spawn, out option.BossSpawn)) return null;
+                // The run chooses the boss on entry. Offer only rooms that can host either prefab.
+                if (slimeBossPrefab != null && !slimeBossPrefab.TryFindSpawn(enemyGrid, room.Bounds,
+                    option.Spawn, option.BossSpawn, out option.SlimeSpawn, out option.SlimeRotation)) return null;
             }
             else if (Quota(type) > 0 && (enemySpawner == null || enemyGrid == null ||
                 enemySpawner.PlannedCount(enemyGrid, room.Bounds, option.Spawn, option.Exits[0],
@@ -653,10 +665,7 @@ namespace GravityRoguelike.World
             }
             else if (IsCurrentBossRoom)
             {
-                room.Boss = boss = Instantiate(bossPrefab, room.BossSpawn, Quaternion.identity);
-                boss.Configure(enemyGrid, player.transform, room.Room.Bounds);
-                boss.Died += OnBossDied;
-                boss.ActivateEncounter();
+                SpawnBoss(room);
             }
             else if (enemySpawner != null && enemyGrid != null)
             {
@@ -730,8 +739,9 @@ namespace GravityRoguelike.World
                     room.Survivors.Clear();
                     room.Kills = 0;
                     room.Visited = room.Defeated = false;
+                    if (room.Encounter != null) room.Encounter.BossDefeated -= OnBossDied;
+                    room.Encounter = null;
                     if (room.Boss == null) continue;
-                    room.Boss.Died -= OnBossDied;
                     room.Boss.gameObject.SetActive(false);
                     Destroy(room.Boss.gameObject);
                     room.Boss = null;
@@ -789,9 +799,37 @@ namespace GravityRoguelike.World
             return false;
         }
 
-        private void OnBossDied(Enemy defeated)
+        private void SpawnBoss(RoomOption room)
         {
-            if (defeated != boss) return;
+            BossId id = BossSelector.Choose(run.DefeatedBosses, bossFallback);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (forceBoss != BossOverride.Automatic) id = forceBoss == BossOverride.Slime ? BossId.Slime : BossId.Bat;
+#endif
+            if (id == BossId.Slime && slimeBossPrefab != null)
+            {
+                var slime = Instantiate(slimeBossPrefab, room.SlimeSpawn, room.SlimeRotation);
+                room.Encounter = slime;
+                boss = slime.GetComponent<ShadowSlimeEnemy>();
+                slime.transform.SetPositionAndRotation(room.SlimeSpawn, room.SlimeRotation);
+                Physics2D.SyncTransforms();
+                slime.Configure(enemyGrid, player.transform, room.Room.Bounds);
+            }
+            else
+            {
+                var bat = Instantiate(bossPrefab, room.BossSpawn, Quaternion.identity);
+                boss = bat;
+                room.Encounter = bat;
+                bat.Configure(enemyGrid, player.transform, room.Room.Bounds);
+                bat.ActivateEncounter();
+            }
+            room.Boss = boss;
+            room.Encounter.BossDefeated += OnBossDied;
+        }
+
+        private void OnBossDied(BossId id)
+        {
+            if (!playing || current == null || current.Defeated) return;
+            run.RecordDefeat(id);
             current.Defeated = true;
             UpdateRoomExit();
         }
@@ -815,7 +853,7 @@ namespace GravityRoguelike.World
                     if (room == null) continue;
                     foreach (var enemy in room.Survivors)
                         if (enemy != null) enemy.Died -= OnRoomEnemyDied;
-                    if (room.Boss != null) room.Boss.Died -= OnBossDied;
+                    if (room.Encounter != null) room.Encounter.BossDefeated -= OnBossDied;
                 }
             }
             ResetEconomy();
@@ -832,7 +870,7 @@ namespace GravityRoguelike.World
             if (playing)
             {
                 int index = CurrentRoomIndex;
-                string objective = IsMerchantRoom ? "Trade or choose a portal" : IsCurrentBossRoom && !bossDefeated ? "Defeat the Void Bat"
+                string objective = IsMerchantRoom ? "Trade or choose a portal" : IsCurrentBossRoom && !bossDefeated ? (boss is VoidBatBoss ? "Defeat the Void Bat" : "Defeat the Shadow Slime")
                     : CurrentExitLocked ? $"Enemies defeated: {kills}/{Quota(current.Type)}"
                     : index == RoomCount - 1 ? "Reach the green goal" : "Choose a portal with Y";
                 stage = goal.Complete ? "LEVEL COMPLETE" : $"Room {CurrentRoomLabel} — {current.Type}: {objective}";

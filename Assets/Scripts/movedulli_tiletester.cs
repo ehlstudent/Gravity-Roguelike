@@ -11,6 +11,8 @@ public class PlayerController2D : MonoBehaviour
     [SerializeField] private float moveSpeed = 7f;
     [SerializeField] private float jumpForce = 14f;
     [SerializeField] private float knockbackLockDuration = 0.2f;   // seconds the input is ignored
+    private bool heavyKnockback;
+    private Vector2 heavyDirection;
     private float knockbackLockedUntil;                            // Time.time until which input is ignored
 
     [Header("Air movement")]
@@ -218,6 +220,7 @@ public class PlayerController2D : MonoBehaviour
     private void FixedUpdate()
     {
         AlignToGravity();
+        if (heavyKnockback && Time.time >= knockbackLockedUntil) StopHeavyKnockback();
         if (Time.time < knockbackLockedUntil) return;
 
         // Apply sideways movement in the physics step, keeping the speed along gravity
@@ -272,6 +275,7 @@ public class PlayerController2D : MonoBehaviour
     public void ResetPortalMotion()
     {
         dashRemaining = 0f;
+        heavyKnockback = false;
         jumpBufferTimer = coyoteTimer = knockbackLockedUntil = 0f;
         awaitingGroundSeparation = false;
         airJumpAvailable = true;
@@ -378,7 +382,35 @@ public class PlayerController2D : MonoBehaviour
         Vector2 direction = ((Vector2)transform.position - info.sourcePosition).normalized;
         rb.linearVelocity = Vector2.zero;   // cancel current motion so the push is consistent
         rb.AddForce(direction * (info.knockbackForce * localGravity.KnockbackFactor), ForceMode2D.Impulse);
-        knockbackLockedUntil = Time.time + knockbackLockDuration;
+        heavyKnockback = info.heavyKnockbackSeconds > 0;
+        heavyDirection = direction;
+        knockbackLockedUntil = Time.time + (heavyKnockback ? info.heavyKnockbackSeconds : knockbackLockDuration);
+    }
+
+    private void OnCollisionEnter2D(Collision2D hit) => CheckHeavyContact(hit);
+    private void OnCollisionStay2D(Collision2D hit) => CheckHeavyContact(hit);
+
+    private void CheckHeavyContact(Collision2D hit)
+    {
+        if (!heavyKnockback || (groundLayer.value & (1 << hit.gameObject.layer)) == 0) return;
+        for (int i = 0; i < hit.contactCount; i++)
+        {
+            Vector2 normal = hit.GetContact(i).normal;
+            // Do not cancel an outgoing impulse against the surface it launches from.
+            if (Vector2.Dot(heavyDirection, normal) > .05f) continue;
+            if (Vector2.Dot(normal, -localGravity.Down) > .5f || Vector2.Dot(heavyDirection, normal) < -.05f)
+            {
+                StopHeavyKnockback();
+                break;
+            }
+        }
+    }
+
+    private void StopHeavyKnockback()
+    {
+        heavyKnockback = false;
+        knockbackLockedUntil = 0;
+        rb.linearVelocity = Vector2.zero;
     }
 
     private void OnDrawGizmosSelected()

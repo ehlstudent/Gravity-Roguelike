@@ -98,6 +98,85 @@ namespace GravityRoguelike.World
             if (!fields.Contains(this)) fields.Add(this);
         }
 
+        // Owned by the room so restoring still completes after the boss dies or is paused.
+        internal int BossPendingSection { get; private set; } = -1;
+        internal Vector2Int BossPendingDirection { get; private set; }
+        internal float BossRemainingDelay => BossPendingSection < 0 ? 0 : Mathf.Max(0, applyBossAt - Time.time);
+        private float applyBossAt, nextBossTurn;
+        private int restoreConfiguration;
+        private GravityTurn bossTurn;
+        private bool bossSequence, restoring;
+        private Coroutine bossClock;
+
+        public bool BeginBossTurns()
+        {
+            if (bossSequence || restoring) return false;
+            restoreConfiguration = IsHorizon ? ConvergingConfiguration : Configuration;
+            bossSequence = true;
+            return true;
+        }
+
+        public bool RequestBossTurn(int section, GravityTurn turn)
+        {
+            var rotator = GravityRotator.Instance;
+            if ((!bossSequence && !restoring) || section < 0 || section >= 4 || rotator == null ||
+                Time.time < nextBossTurn || BossPendingSection >= 0 ||
+                (rotator.PendingField == this && rotator.PendingSection == section)) return false;
+            bossTurn = turn;
+            BossPendingSection = section;
+            BossPendingDirection = Axis(DirectionAt(Turn(Configuration, section, turn), section));
+            applyBossAt = Time.time + rotator.SwitchDelay;
+            nextBossTurn = applyBossAt + Mathf.Max(rotator.TurnCooldown, Settings.pulseInterval);
+            rotator.NotifySectionRequest(this, section, BossPendingDirection);
+            if (rotator.SwitchDelay <= 0) ApplyBossTurn(rotator);
+            if (bossClock == null) bossClock = StartCoroutine(TickBossTurns());
+            return true;
+        }
+
+        internal void YieldBossRequest(int section)
+        {
+            if (BossPendingSection == section) BossPendingSection = -1;
+        }
+
+        public void RestoreBossTurns()
+        {
+            if (!bossSequence) return;
+            BossPendingSection = -1;
+            bossSequence = false;
+            restoring = true;
+            if (bossClock == null && isActiveAndEnabled) bossClock = StartCoroutine(TickBossTurns());
+        }
+
+        private void ApplyBossTurn(GravityRotator rotator)
+        {
+            int section = BossPendingSection;
+            BossPendingSection = -1;
+            rotator.ApplySection(this, section, bossTurn);
+        }
+
+        private IEnumerator TickBossTurns()
+        {
+            do
+            {
+                yield return PhysicsTick;
+                var rotator = GravityRotator.Instance;
+                if (rotator == null) continue;
+                if (BossPendingSection >= 0 && Time.time >= applyBossAt) ApplyBossTurn(rotator);
+                if (!restoring || BossPendingSection >= 0 || Time.time < nextBossTurn) continue;
+                if (Configuration == restoreConfiguration) { restoring = false; continue; }
+                for (int section = 0; section < 4; section++)
+                {
+                    var desired = DirectionAt(restoreConfiguration, section);
+                    if (DirectionAt(Configuration, section) == desired) continue;
+                    var turn = DirectionAt(Turn(Configuration, section, GravityTurn.Left), section) == desired ? GravityTurn.Left :
+                        DirectionAt(Turn(Configuration, section, GravityTurn.Right), section) == desired ? GravityTurn.Right : GravityTurn.Flip;
+                    RequestBossTurn(section, turn);
+                    break;
+                }
+            } while (bossSequence || restoring || BossPendingSection >= 0);
+            bossClock = null;
+        }
+
         public void SetEntry(Vector2 entry)
         {
             Entry = entry;
@@ -131,6 +210,12 @@ namespace GravityRoguelike.World
         private void OnDisable()
         {
             fields.Remove(this);
+            if (bossClock != null) StopCoroutine(bossClock);
+            if (bossSequence || restoring) Configuration = restoreConfiguration;
+            bossClock = null;
+            bossSequence = restoring = false;
+            BossPendingSection = -1;
+            nextBossTurn = 0;
             if (reverting != null) StopCoroutine(reverting);
             reverting = null;
             if (IsHorizon) SetInitialDirections(ConvergingConfiguration);
@@ -247,7 +332,7 @@ namespace GravityRoguelike.World
                 {
                     if (revertAt[i]==0) continue;
                     var rotator = GravityRotator.Instance;
-                    if (Time.time<revertAt[i] || (rotator != null && rotator.PendingField==this && rotator.PendingSection==i))
+                    if (restoring || BossPendingSection == i || Time.time<revertAt[i] || (rotator != null && rotator.PendingField==this && rotator.PendingSection==i))
                     { pending = true; continue; }
                     int shift = 2*i;
                     int mask = 3 << shift;

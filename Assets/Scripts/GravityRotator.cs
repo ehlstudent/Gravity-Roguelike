@@ -83,12 +83,27 @@ public class GravityRotator : MonoBehaviour
     private float remaining;
     private GravityRoguelike.Combat.Health health;
     private Rigidbody2D playerBody;
-    public bool HasPending => pending.HasValue;
-    public RoomGravityField PendingField => pending?.field;
-    public int PendingSection => pending?.section ?? -1;
-    public Vector2Int PendingDirection => pending?.direction ?? Vector2Int.zero;
-    public float RemainingDelay => remaining;
-    public float ChargeProgress => pending.HasValue && SwitchDelay > 0 ? Mathf.Clamp01(1f - remaining / SwitchDelay) : 1f;
+    private RoomGravityField ExternalField => followedBody != null ? followedBody.Field : null;
+    public bool HasPending => pending.HasValue || PendingSection >= 0;
+    public RoomGravityField PendingField => pending.HasValue ? pending.Value.field :
+        ExternalField != null && ExternalField.BossPendingSection >= 0 ? ExternalField : null;
+    public int PendingSection => pending?.section ?? (ExternalField != null ? ExternalField.BossPendingSection : -1);
+    public Vector2Int PendingDirection => pending?.direction ?? (ExternalField != null ? ExternalField.BossPendingDirection : Vector2Int.zero);
+    public float RemainingDelay => pending.HasValue ? remaining : ExternalField != null ? ExternalField.BossRemainingDelay : 0f;
+    public float ChargeProgress => HasPending && SwitchDelay > 0 ? Mathf.Clamp01(1f - RemainingDelay / SwitchDelay) : 1f;
+
+    internal void NotifySectionRequest(RoomGravityField field, int section, Vector2Int direction)
+        => OnGravitySwitchRequested?.Invoke(field, section, direction);
+
+    internal void ApplySection(RoomGravityField field, int section, GravityTurn turn, bool playerRequest = false)
+    {
+        field.Rotate(section, turn);
+        Vector2Int direction = RoomGravityField.Axis(RoomGravityField.DirectionAt(field.Configuration, section));
+        bool local = followedBody != null && playerBody != null && RoomGravityField.At(playerBody.position) == field;
+        if (local) followedBody.Sample();
+        SectionRotated?.Invoke(field, section, direction);
+        if (playerRequest || (local && followedBody.GravitySection == section)) GravityChanged?.Invoke(direction);
+    }
     [Tooltip("If enabled, the gravity can only be rotated while the player is standing on the ground.")]
     [SerializeField] private bool onlyWhenGrounded = false;
     [SerializeField] private PlayerController2D player;   // optional, found automatically
@@ -241,10 +256,11 @@ public class GravityRotator : MonoBehaviour
         }
         buffered = null;
         if (!InRequestRoom(next) || (next.section < 0 && onlyWhenGrounded && !player.IsGrounded)) return;
+        next.field?.YieldBossRequest(next.section);
         pending = next;
         remaining = SwitchDelay;
         cooldownTimer = TurnCooldown;
-        OnGravitySwitchRequested?.Invoke(next.field,next.section,next.direction);
+        NotifySectionRequest(next.field,next.section,next.direction);
         if (remaining <= 0f && pending.HasValue) Apply(next);
     }
 
@@ -257,10 +273,7 @@ public class GravityRotator : MonoBehaviour
         pending = null;
         remaining = 0f;
         if (request.field == null) { ApplyGlobal(request.degrees); return; }
-        request.field.Rotate(request.section, request.turn);
-        followedBody.Sample();
-        SectionRotated?.Invoke(request.field,request.section,request.direction);
-        GravityChanged?.Invoke(request.direction);
+        ApplySection(request.field, request.section, request.turn, true);
     }
 
     // Portal arrivals and run resets supersede any pending or buffered input.
