@@ -29,7 +29,7 @@ public static class MerchantBalance
         }
         var boss=config.FindProperty("bossPrefab").objectReferenceValue as Enemy;
         float bossGold=boss!=null ? boss.GetComponent<GoldDropper>().table.Mean : 0;
-        const int length=ProceduralGameplayDemo.RoomCount;
+        const int length=PortalRun.RoomCount; // legacy linear run estimate
         var funds = new SortedSet<float>();
         float total=0, merchants=0;
         for (int seed=0;seed<256;seed++)

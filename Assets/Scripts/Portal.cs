@@ -68,6 +68,9 @@ public class Portal : MonoBehaviour
         EncounterType.Hard => new Color(1f, .22f, .35f),
         EncounterType.Merchant => new Color(1f, .85f, .15f),
         EncounterType.Boss => new Color(1f, .46f, .08f),
+        EncounterType.Treasure => new Color(.35f, 1f, .5f),
+        EncounterType.Start => new Color(.35f, .85f, 1f),
+        EncounterType.Exit => new Color(.9f, .95f, 1f),
         _ => new Color(.74f, .39f, 1f)
     };
 
@@ -76,6 +79,9 @@ public class Portal : MonoBehaviour
         EncounterType.Hard => "Schwer",
         EncounterType.Merchant => "Händler",
         EncounterType.Boss => "Boss",
+        EncounterType.Treasure => "Schatz",
+        EncounterType.Start => "Start",
+        EncounterType.Exit => "Ausgang",
         _ => "Normal"
     };
 
