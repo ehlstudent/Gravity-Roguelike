@@ -124,6 +124,9 @@ namespace GravityRoguelike.World
                     var alternatives = new List<Vector2Int>();
                     for (int a = 1; a < accepted.Count; a++) alternatives.Add(nodes[accepted[a]].Cell);
                     result.AlternativeGoals = alternatives;
+                    var configurations = new List<int>();
+                    foreach (int goalIndex in accepted) configurations.Add(nodes[goalIndex].Config);
+                    result.GoalConfigurations = configurations;
                     return result;
                 }
                 if (expansions<=0 || ticks<=0) break;

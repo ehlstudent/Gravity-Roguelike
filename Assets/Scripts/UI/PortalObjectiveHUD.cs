@@ -121,7 +121,7 @@ namespace GravityRoguelike.UI
             int count = 0;
             var slots = new int[arrows.Length];
             for (int i = 0; i < doors && count < slots.Length; i++)
-                if (!demo.PortalAt(i).Locked) slots[count++] = i;
+                if (demo.PortalAt(i).gameObject.activeSelf && !demo.PortalAt(i).Locked) slots[count++] = i;
             if (exitRoom && !locked && demo.HasKey && !demo.LevelComplete && camera != null && count < slots.Length) slots[count++] = -1;
             Vector3 from = count > 0 ? camera.WorldToScreenPoint(demo.PlayerPosition) : default;
             for (int i = 0; i < arrows.Length; i++)

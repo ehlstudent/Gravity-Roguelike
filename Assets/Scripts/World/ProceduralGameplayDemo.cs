@@ -173,6 +173,9 @@ namespace GravityRoguelike.World
             /// <summary>Door portal positions; Targets[i] is the room behind Exits[i].</summary>
             public Vector2[] Exits;
             public StageRoom[] Targets;
+            /// <summary>Arrival pose at Exits[i]: section configuration (fractured) or global gravity.</summary>
+            public int[] ExitConfigs;
+            public GravityDirection[] ExitGravity;
             public GravityEndpointPlacementResult Leg;
             public MerchantStall Stall;
             public bool Visited, Defeated;
@@ -220,7 +223,8 @@ namespace GravityRoguelike.World
         public int PortalCount => playing && current != null ? current.Targets.Length : 0;
         public Portal PortalAt(int index) => exits[index];
         public StageRoom PortalTarget(int index) => current.Targets[index];
-        public bool CanUsePortal(int index) => index >= 0 && index < PortalCount && exits[index].CanEnter(player);
+        public bool CanUsePortal(int index) => index >= 0 && index < PortalCount && exits[index].gameObject.activeSelf
+            && exits[index].CanEnter(player);
         public bool ShowPortalObjective => playing && player != null && player.isActiveAndEnabled;
         public bool IsCurrentBossRoom => current?.Type == EncounterType.Boss;
         public bool IsHardRoom => current?.Type == EncounterType.Hard;
@@ -298,11 +302,13 @@ namespace GravityRoguelike.World
             {
                 if (!CanUsePortal(i)) continue;
                 var target = rooms[current.Targets[i].Id];
+                int arrival = DoorBack(target, current);
                 PauseRoom();
                 previousRoom = current;
-                // Arrive at the target's certified start pose (see EnterRoom), never mid-route.
-                exits[i].Travel(player, 0f);
-                EnterRoom(target);
+                // Arrive at the door in the target room that leads back here (see EnterRoom).
+                float angle = fracturedGravity || arrival < 0 ? 0f : ShowcaseRouteClearance.Angle(target.ExitGravity[arrival]);
+                exits[i].Travel(player, angle);
+                EnterRoom(target, arrival);
                 return true;
             }
             return false;
@@ -521,8 +527,9 @@ namespace GravityRoguelike.World
         private RoomOption PrepareRoom(RoomData room, StageRoom node, EncounterType type, int candidate, SectionRouteReplay replay)
         {
             var option = PreparePlaces(room, node, type, candidate, replay);
-            if (option != null) AssignDoors(option);
-            return option;
+            if (option == null) return null;
+            AssignDoors(option);
+            return DoorsAreFairStarts(option, candidate) ? option : null;
         }
 
         // Each door portal goes to the side of the room its neighbour lies on, as far as the
@@ -531,10 +538,13 @@ namespace GravityRoguelike.World
         {
             option.PlannedExit = option.Exits[0];
             var links = new List<StageDirection>(option.Node.Links());
-            var free = new List<Vector2>(option.Exits);
+            var free = new List<int>();
+            for (int i = 0; i < option.Exits.Length; i++) free.Add(i);
             Vector2 center = clearance.Center(option.Room, new Vector2Int(option.Room.Width / 2, option.Room.Height / 2));
             var doors = new Vector2[links.Count];
             var targets = new StageRoom[links.Count];
+            var configs = new int[links.Count];
+            var gravity = new GravityDirection[links.Count];
             for (int i = 0; i < links.Count; i++)
             {
                 Vector2 side = StageLayout.Step(links[i]);
@@ -542,16 +552,35 @@ namespace GravityRoguelike.World
                 float bestScore = float.MinValue;
                 for (int j = 0; j < free.Count; j++)
                 {
-                    float score = Vector2.Dot((free[j] - center).normalized, side);
+                    float score = Vector2.Dot((option.Exits[free[j]] - center).normalized, side);
                     if (score > bestScore) { bestScore = score; best = j; }
                 }
-                doors[i] = free[best];
+                int exit = free[best];
+                doors[i] = option.Exits[exit];
+                configs[i] = option.ExitConfigs[exit];
+                gravity[i] = option.ExitGravity[exit];
                 targets[i] = option.Node.Neighbor(links[i]);
                 free.RemoveAt(best);
             }
-            option.GoalPosition = free.Count > 0 ? free[0] : option.Spawn;
+            option.GoalPosition = free.Count > 0 ? option.Exits[free[0]] : option.Spawn;
             option.Exits = doors;
             option.Targets = targets;
+            option.ExitConfigs = configs;
+            option.ExitGravity = gravity;
+        }
+
+        // Arrival happens at the door that leads back, so every door must be a fair start:
+        // the full enemy quota fits away from it, and the boss starts away from it.
+        private bool DoorsAreFairStarts(RoomOption option, int candidate)
+        {
+            int quota = Quota(option.Type);
+            foreach (var door in option.Exits)
+            {
+                if (option.Type == EncounterType.Boss && Vector2.Distance(door, option.BossSpawn) < 5f) return false;
+                if (quota > 0 && enemySpawner.PlannedCount(enemyGrid, option.Room.Bounds, door, option.Spawn,
+                        unchecked(candidate * 31 + option.Room.Seed)) < quota) return false;
+            }
+            return true;
         }
 
         private RoomOption PreparePlaces(RoomData room, StageRoom node, EncounterType type, int candidate, SectionRouteReplay replay)
@@ -560,7 +589,8 @@ namespace GravityRoguelike.World
             bool exitRoom = type == EncounterType.Exit;
             var marker = exitRoom ? goal.GetComponent<BoxCollider2D>() : portal.GetComponent<BoxCollider2D>();
             int count = Math.Max(1, node.LinkCount + (exitRoom ? 1 : 0));
-            var option = new RoomOption { Room = room, Node = node, Type = type, Exits = new Vector2[count] };
+            var option = new RoomOption { Room = room, Node = node, Type = type, Exits = new Vector2[count],
+                ExitConfigs = new int[count], ExitGravity = new GravityDirection[count] };
             if (type == EncounterType.Merchant)
             {
                 var bounds = MerchantRoomTemplate.Bounds(room);
@@ -595,9 +625,17 @@ namespace GravityRoguelike.World
             if (!leg.Succeeded || !clearance.TryGroundedSpawn(room, leg.Start.Value, box, out option.Spawn)) return null;
             option.Leg = leg;
             option.Exits[0] = clearance.Center(room, leg.Goal.Value);
+            option.ExitGravity[0] = leg.Path != null && leg.Path.Count > 0 ? leg.Path[leg.Path.Count - 1].Gravity : GravityDirection.Down;
+            if (fracturedGravity)
+            {
+                var configurations = leg.GoalConfigurations;
+                if (configurations == null || configurations.Count < count) return null;
+                for (int i = 0; i < count; i++) option.ExitConfigs[i] = configurations[i];
+            }
             if (type == EncounterType.Boss)
             {
-                if (!TryBossSpawn(room, leg, option.Spawn, out option.BossSpawn)) return null;
+                // Players arrive at a door now, so the boss must start away from the spawn and the door.
+                if (!TryBossSpawn(room, leg, new[] { option.Spawn, option.Exits[0] }, out option.BossSpawn)) return null;
             }
             else if (Quota(type) > 0 && (enemySpawner == null || enemyGrid == null ||
                 enemySpawner.PlannedCount(enemyGrid, room.Bounds, option.Spawn, option.Exits[0],
@@ -627,6 +665,7 @@ namespace GravityRoguelike.World
                 if (!spaced) continue;
                 var path = GravityReachabilitySearch.BuildPath(routes.FirstArrival[cell].state, routes.Parents);
                 if (!clearance.Accept(room, path, box, marker)) continue;
+                option.ExitGravity[placed] = path[path.Count - 1].Gravity;
                 option.Exits[placed++] = pos;
                 if (placed == count) return option;
             }
@@ -693,15 +732,30 @@ namespace GravityRoguelike.World
             EnterRoom(StartRoom);
         }
 
-        private void EnterRoom(RoomOption room)
+        /// <summary>Index of the door in <paramref name="room"/> that leads to <paramref name="from"/>, or -1.</summary>
+        private static int DoorBack(RoomOption room, RoomOption from)
+        {
+            for (int i = 0; i < room.Targets.Length; i++)
+                if (room.Targets[i] == from.Node) return i;
+            return -1;
+        }
+
+        private Vector2 ArrivalPoint(RoomOption room, RoomOption from)
+        {
+            int door = DoorBack(room, from);
+            return door >= 0 ? room.Exits[door] : room.Spawn;
+        }
+
+        private void EnterRoom(RoomOption room, int arrivalDoor = -1)
         {
             foreach (var exit in exits) exit.gameObject.SetActive(false);
             current = room;
             if (enemyGrid != null) enemyGrid.ActiveRoom = room.Room.Bounds;
             if (roomVisuals != null) roomVisuals.SetVisibleRoom(room.Room.Bounds);
-            // Every entry restores the certified gravity, so the arrival pose and all door routes stay valid.
+            // The section gravity is set to the verified pose of the arrival door (or the start pose).
+            Vector2 entry = arrivalDoor >= 0 ? room.Exits[arrivalDoor] : room.Spawn;
             if (fields.TryGetValue(room.Room.Id, out var field))
-                field.SetInitialDirections(field.IsHorizon ? field.ConvergingConfiguration : InitialField(room));
+                field.SetInitialDirections(arrivalDoor >= 0 ? room.ExitConfigs[arrivalDoor] : InitialField(room));
             routeHint = IsMerchantRoom ? "" : "\nRoute to first door: " + (room.Leg.SectionTurnKeys ?? TurnKeys(room.Leg));
             boss = room.Boss;
             goal.gameObject.SetActive(IsExitRoom);
@@ -728,7 +782,9 @@ namespace GravityRoguelike.World
             }
             else if (Quota(room.Type) > 0 && enemySpawner != null && enemyGrid != null)
             {
-                enemySpawner.SpawnInRoom(enemyGrid, player.transform, room.Room.Bounds, room.Spawn, room.PlannedExit,
+                // Same arguments as DoorsAreFairStarts / PreparePlaces, so the planned quota is spawned.
+                enemySpawner.SpawnInRoom(enemyGrid, player.transform, room.Room.Bounds, entry,
+                    arrivalDoor >= 0 ? room.Spawn : room.PlannedExit,
                     unchecked(acceptedSeed * 31 + room.Room.Seed), enemy =>
                     {
                         tracked.Add(enemy);
@@ -756,12 +812,19 @@ namespace GravityRoguelike.World
             bool locked = CurrentExitLocked;
             // The goal also needs the boss key; the doors of the exit room do not.
             if (IsExitRoom) goal.SetLocked(locked || !hasKey);
+            // Boss rooms hide their portal until the boss is defeated.
+            bool hidden = IsCurrentBossRoom && !bossDefeated;
             for (int i = 0; i < current.Targets.Length; i++)
             {
                 var target = rooms[current.Targets[i].Id];
                 var door = exits[i];
+                if (hidden)
+                {
+                    door.gameObject.SetActive(false);
+                    continue;
+                }
                 door.transform.position = current.Exits[i];
-                door.PrepareChoice(target.Type, target.Spawn);
+                door.PrepareChoice(target.Type, ArrivalPoint(target, current));
                 // The way back stays open, so a fight can always be left the way it was entered.
                 if (locked && target != previousRoom) door.SetLocked(true);
                 door.gameObject.SetActive(true);
@@ -848,19 +911,24 @@ namespace GravityRoguelike.World
             }
         }
 
-        private bool TryBossSpawn(RoomData room, GravityEndpointPlacementResult route, Vector2 entry, out Vector2 position)
+        private bool TryBossSpawn(RoomData room, GravityEndpointPlacementResult route, Vector2[] avoid, out Vector2 position)
         {
             position = Vector2.zero;
             if (enemyGrid == null || route.Path == null) return false;
+            float bestDistance = 5f;
+            bool found = false;
             for (int i = route.Path.Count - 1; i >= 0; i--)
             {
                 Vector2 candidate = clearance.Center(room, route.Path[i].Position);
-                if (Vector2.Distance(entry, candidate) < 5f) continue;
+                float nearest = float.MaxValue;
+                foreach (var point in avoid) nearest = Mathf.Min(nearest, Vector2.Distance(point, candidate));
+                if (nearest < bestDistance) continue;
                 if (!VoidBatBoss.Fits(enemyGrid, room.Bounds, candidate, bossPrefab.BodySize)) continue;
                 position = candidate;
-                return true;
+                bestDistance = nearest;
+                found = true;
             }
-            return false;
+            return found;
         }
 
         private void OnBossDied(Enemy defeated)
