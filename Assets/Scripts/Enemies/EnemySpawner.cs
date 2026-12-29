@@ -86,7 +86,7 @@ public class EnemySpawner : MonoBehaviour
             if (configuration == null || configuration.prefab == null || configuration.count <= 0) continue;
 
             var candidates = cells.FindAll(cell => configuration.prefab.CanSpawnAt(grid, cell)
-                && BodyFits(configuration.prefab, cell));
+                && BodyFits(roomGrid, configuration.prefab, cell));
             var spaced = candidates.FindAll(cell => !plan.Exists(other =>
                 (other.cell - cell).sqrMagnitude <= 2));
             for (int i = 0; i < configuration.count && candidates.Count > 0; i++)
@@ -122,7 +122,7 @@ public class EnemySpawner : MonoBehaviour
         foreach (Vector2Int c in cells)
         {
             bool farEnough = Vector2.Distance(roomGrid.CellToWorld(c), player.position) >= minDistanceFromPlayer;
-            if (farEnough && prefab.CanSpawnAt(roomGrid, c) && BodyFits(prefab, c)) candidates.Add(c);
+            if (farEnough && prefab.CanSpawnAt(roomGrid, c) && BodyFits(roomGrid, prefab, c)) candidates.Add(c);
         }
 
         if (candidates.Count == 0)
@@ -140,7 +140,7 @@ public class EnemySpawner : MonoBehaviour
         return true;
     }
 
-    private bool BodyFits(Enemy prefab, Vector2Int cell)
+    internal static bool BodyFits(RoomGrid roomGrid, Enemy prefab, Vector2Int cell)
     {
         BoxCollider2D box = prefab.GetComponent<BoxCollider2D>();
         if (box == null) return true;

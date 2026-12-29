@@ -17,7 +17,7 @@ public static class Pathfinder
 
     public static List<Vector2Int> FindPath(
         Vector2Int start, Vector2Int goal,
-        Func<Vector2Int, IEnumerable<Vector2Int>> neighbors, RectInt? bounds = null)
+        Func<Vector2Int, IEnumerable<Vector2Int>> neighbors, RectInt? bounds = null, bool allowPartial = false)
     {
         if (bounds.HasValue && (!bounds.Value.Contains(start) || !bounds.Value.Contains(goal))) return null;
         var open = new List<Vector2Int> { start };
@@ -25,6 +25,7 @@ public static class Pathfinder
         var g = new Dictionary<Vector2Int, int> { [start] = 0 };
         var f = new Dictionary<Vector2Int, int> { [start] = Heuristic(start, goal) };
         var closed = new HashSet<Vector2Int>();
+        Vector2Int nearest = start;
 
         while (open.Count > 0)
         {
@@ -35,6 +36,7 @@ public static class Pathfinder
                 if (f[open[i]] < f[open[best]]) best = i;
 
             Vector2Int current = open[best];
+            if (allowPartial && Heuristic(current, goal) < Heuristic(nearest, goal)) nearest = current;
             if (current == goal) return Reconstruct(cameFrom, start, goal);
 
             open.RemoveAt(best);
@@ -47,7 +49,8 @@ public static class Pathfinder
                 int tentative = g[current] + StepCost(current, next);
                 bool discovered = g.TryGetValue(next, out int old);
                 if (discovered && tentative >= old) continue;
-                if (!discovered && g.Count >= MaxSearchCells) return null;
+                if (!discovered && g.Count >= MaxSearchCells)
+                    return allowPartial ? Reconstruct(cameFrom, start, nearest) : null;
 
                 cameFrom[next] = current;
                 g[next] = tentative;
@@ -55,7 +58,8 @@ public static class Pathfinder
                 if (!discovered) open.Add(next);
             }
         }
-        return null;   // no path
+        // A large boss can approach a ledge even if it cannot occupy the player's cell.
+        return allowPartial ? Reconstruct(cameFrom, start, nearest) : null;
     }
 
     static List<Vector2Int> Reconstruct(

@@ -16,7 +16,7 @@ MonoBehaviour:
   healthMultiplier: 12
   resistance: 0.25
   knockbackResistance: 1
-  movementMultiplier: 0.84
+  movementMultiplier: 1
   thresholdStagger: 0
   enrageHealth: 0.5
   spikeDamageMultiplier: 2
@@ -24,19 +24,17 @@ MonoBehaviour:
   reward: {fileID: 11400000, guid: 19074c0025024233a5552252700728ef, type: 2}
   goldPiles: 8
   decisionInterval: 0.3
-  chaosCooldown: 6.3
-  normalWeight: 3
-  chaosWeight: 2.0
+  chaosCooldown: 7
   enragedCooldownMultiplier: 0.8
-  telegraphSeconds: 1.7
-  minLaunches: 6
-  maxLaunches: 6
-  launchSpeed: 23.8
+  telegraphSeconds: 0.85
+  minLaunches: 3
+  maxLaunches: 3
+  launchSpeed: 34
   wallPause: 0.18
   contactHealthFraction: 0.65
   heavyKnockback: 18
   heavyKnockbackSeconds: 0.6
-  gravityChanges: 4
+  gravityChanges: 2
   gravityInterval: 0.9
   exhaustedSeconds: 2.0
   exhaustedDamageMultiplier: 1.5
@@ -49,14 +47,13 @@ MonoBehaviour:
   spikeWindupFloor: 0.35
   comboChance: 0.25
   enragedComboChance: 0.45
-  cruiseSpeed: 21.25
+  cruiseSpeed: 29
   burstSeconds: 0.14
-  laneTelegraphTime: 0.7
-  laneFloor: 0.45
+  laneTelegraphTime: 0.5
+  laneFloor: 0.4
   gravitySeparation: 0.2
   recoveryWarning: 0.4
   suctionRange: 4.5
-  suctionTriggerTime: 3.5
   suctionCooldown: 8.0
   suctionGrace: 2.0
   inhaleTime: 0.8
@@ -65,3 +62,6 @@ MonoBehaviour:
   pullRamp: 0.5
   pullForce: 32.0
   maxPullSpeed: 12.0
+  minionPrefab: {fileID: 4396646813977449455, guid: 62de1582462f458c85f6169c171fe450, type: 3}
+  minionCount: 2
+  minionSpawnDistance: 4

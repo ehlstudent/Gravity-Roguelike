@@ -34,6 +34,12 @@ public class WalkerEnemy : Enemy
         chaseSpeed *= speedFactor;
         bodyRadius *= sizeFactor;
         stunDuration = 0f;
+        ResumeBossChase();
+    }
+    internal void ResumeBossChase()
+    {
+        jumpRequested = false;
+        StartChasing();
     }
     private float currentSpeed;                              // the speed we are really using right now
     [SerializeField] private float yieldCooldown = 0.1f;   // pause between yield decisions, stops tick-by-tick flipping
@@ -165,7 +171,7 @@ public class WalkerEnemy : Enemy
     // and steer towards the next waypoint.
     private float ChaseSpeed(Vector2Int cell, Vector2Int g, Vector2 tangent)
     {
-        if (Vector2.Distance(rb.position, player.position) > loseRadius)
+        if (!useBossFootprint && Vector2.Distance(rb.position, player.position) > loseRadius)
         {
             StopChasing("player out of range", false);
             return 0f;
@@ -185,7 +191,7 @@ public class WalkerEnemy : Enemy
 
             if (path == null)
             {
-                StopChasing("no path to player", true);
+                if (!useBossFootprint) StopChasing("no path to player", true);
                 return 0f;
             }
         }
@@ -223,10 +229,10 @@ public class WalkerEnemy : Enemy
         Vector2Int playerCell = roomGrid.WorldToCell(player.position);
         if (!roomGrid.TryFindGround(playerCell, out Vector2Int goal))
         {
-            path = null;
-            return;
+            if (!useBossFootprint) { path = null; return; }
+            goal = playerCell;
         }
-        path = useBossFootprint ? Pathfinder.FindPath(cell, goal, BossNeighbors, roomGrid.SearchBounds) :
+        path = useBossFootprint ? Pathfinder.FindPath(cell, goal, BossNeighbors, roomGrid.SearchBounds, allowPartial: true) :
             Pathfinder.FindPath(cell, goal, roomGrid.WalkingNeighbors, roomGrid.SearchBounds);
     }
 

@@ -35,7 +35,7 @@ public class SlimeBossTelegraphTests
         Assert.Greater(hurt.bounds.size.x,box.bounds.size.x);
         Assert.NotNull(player.GetComponentInChildren<Sword>());
 
-        // Start on the open central floor, just outside the anti-kiting radius.
+        // Start beyond suction reach. The boss must pursue before the pull can start.
         float radius = boss.Definition.suctionRange * box.bounds.size.x;
         body.position = (Vector2)box.bounds.center + Vector2.right*(radius+7) + Vector2.up*5;
         float until = Time.realtimeSinceStartup+45;
@@ -48,7 +48,12 @@ public class SlimeBossTelegraphTests
             yield return null;
             var phase = boss.CurrentPhase;
             float distance = Vector2.Distance(body.position,box.bounds.center);
-            if (phase == SlimeBossController.Phase.Inhale) inhale |= cue.enabled;
+            if (phase == SlimeBossController.Phase.Inhale && !inhale && cue.enabled)
+            {
+                var playerCenter = player.GetComponent<Collider2D>().bounds.center;
+                Assert.LessOrEqual(Vector2.Distance(playerCenter, box.bounds.center), radius + .1f);
+                inhale = true;
+            }
             if (phase == SlimeBossController.Phase.Pull)
             {
                 if (!pull) startDistance = distance;

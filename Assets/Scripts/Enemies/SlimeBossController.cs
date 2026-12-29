@@ -47,7 +47,9 @@ public sealed class SlimeBossController : MonoBehaviour, IBossEncounter
     private Rigidbody2D playerBody;
     private Collider2D playerCollider;
     private Vector2 laneStart, laneEnd, laneSize;
-    private float laneReady, gravityQuietUntil, flightStarted, outsideTime, suctionReady, pullSpeed;
+    private float laneReady, gravityQuietUntil, flightStarted, suctionReady, pullSpeed;
+    private bool summoned;
+    private ShadowSlimeEnemy[] reinforcements;
     private bool lanePlanned, combo;
     private float Width => box.size.x * transform.lossyScale.x;
     private float Range => Width * definition.suctionRange;
@@ -200,13 +202,13 @@ public sealed class SlimeBossController : MonoBehaviour, IBossEncounter
                 TickSuction();
                 break;
             case Phase.Chase:
+                if (!PlayerInRoom) break;
+                if (Enraged && !summoned) SummonSlimes();
+                if (Time.time < nextChoice || !spikes.CanStartSpecial || spikes.InSpikeRange) break;
+                nextChoice = Time.time + definition.decisionInterval;
                 if (TryStartSuction()) break;
-                if (Time.time >= nextChoice && Time.time >= readyAt && spikes.CanStartSpecial)
-                {
-                    nextChoice = Time.time + definition.decisionInterval;
-                    if (random.NextDouble() * (definition.normalWeight+definition.chaosWeight) < definition.chaosWeight)
-                        BeginChaos();
-                }
+                if (Time.time >= readyAt && ChooseLane(Vector2.zero, out _, out _) > Skin)
+                    BeginChaos();
                 break;
             case Phase.Telegraph:
                 if (!lanePlanned && Time.time >= deadline-LaneTime) PlanLaunch();
@@ -248,7 +250,6 @@ public sealed class SlimeBossController : MonoBehaviour, IBossEncounter
         if (!EncounterActive || target.IsDead || CurrentPhase != Phase.Chase || !spikes.CanStartSpecial ||
             FrontEndMenu.BlocksGameplay || (field != null && !field.BeginBossTurns())) return false;
         ownsTurns = field != null;
-        outsideTime = 0;
         lanePlanned = false;
         CurrentPhase = Phase.Telegraph;
         deadline = Time.time + definition.telegraphSeconds;
@@ -271,26 +272,44 @@ public sealed class SlimeBossController : MonoBehaviour, IBossEncounter
 
     private float LaneTime => Mathf.Max(definition.laneFloor, definition.laneTelegraphTime*Tempo);
 
-    private void PlanLaunch()
+    // Score the closest point on each unobstructed sweep to the player's current body.
+    // Sample again for each telegraph, then lock that lane so a dodge remains possible.
+    private float ChooseLane(Vector2 previous, out Vector2 chosen, out float travel)
     {
-        int choices = 0;
-        Vector2 chosen = default;
+        Vector2 delta = -ToBoss;
+        float initial = delta.magnitude;
+        float best = float.NegativeInfinity;
+        chosen = Vector2.zero;
+        travel = 0;
         for (int i = 0; i < Directions.Length; i++)
         {
             Vector2 candidate = Directions[i];
-            if (candidate == direction || FreeDistance(candidate,.18f) < .15f) continue;
-            if (random.Next(++choices) == 0) chosen = candidate;
+            if (candidate == previous) continue;
+            float range = FreeDistance(candidate, arena.size.magnitude);
+            Vector2 size = FlightSize(candidate) * definition.hitboxShrink;
+            int count = Physics2D.BoxCast(box.bounds.center, size, candidate.x == 0 ? 90 : 0,
+                candidate, walls, contacts, range);
+            for (int j = 0; j < count; j++)
+                if (Vector2.Dot(contacts[j].normal, candidate) < -.5f)
+                    range = Mathf.Min(range, Mathf.Max(0, contacts[j].distance - Skin));
+            if (range < .15f) continue;
+            float closest = Mathf.Clamp(Vector2.Dot(delta, candidate), 0, range);
+            float gain = initial - (delta - candidate * closest).magnitude;
+            if (gain < best || (Mathf.Approximately(gain, best) && range <= travel)) continue;
+            best = gain;
+            chosen = candidate;
+            travel = range;
         }
-        if (choices == 0) { Drop(); return; }
+        return best;
+    }
+
+    private void PlanLaunch()
+    {
+        ChooseLane(direction, out var chosen, out float range);
+        if (chosen == Vector2.zero) { Drop(); return; }
         direction = chosen;
         laneStart = box.bounds.center;
         laneSize = FlightSize(direction)*definition.hitboxShrink;
-        float range = FreeDistance(direction,arena.size.magnitude);
-        // Clip the contact sweep as well as the larger physical body. Freeze this endpoint for the whole launch.
-        int count = Physics2D.BoxCast(laneStart,laneSize,direction.x == 0 ? 90 : 0,direction,walls,contacts,range);
-        for (int i=0; i<count; i++)
-            if (Vector2.Dot(contacts[i].normal,direction)<-.5f)
-                range = Mathf.Min(range,Mathf.Max(0,contacts[i].distance-Skin));
         laneEnd = laneStart+direction*range;
         laneReady = Time.time+LaneTime;
         lanePlanned = true;
@@ -384,20 +403,13 @@ public sealed class SlimeBossController : MonoBehaviour, IBossEncounter
 
     private void OnEnable()
     {
-        outsideTime = 0;
         suctionReady = Time.time + definition.suctionGrace;
     }
 
     private bool TryStartSuction()
     {
-        if (!PlayerInRoom || !spikes.CanStartSpecial || ToBoss.sqrMagnitude <= Range*Range)
-        {
-            outsideTime = 0;
-            return false;
-        }
-        outsideTime += Time.fixedDeltaTime;
-        if (outsideTime < definition.suctionTriggerTime || Time.time < suctionReady) return false;
-        outsideTime = pullSpeed = 0;
+        if (Time.time < suctionReady || !CanReachWithSuction()) return false;
+        pullSpeed = 0;
         CurrentPhase = Phase.Inhale;
         deadline = Time.time+InhaleTime;
         spikes.Suspended = true;
@@ -408,9 +420,12 @@ public sealed class SlimeBossController : MonoBehaviour, IBossEncounter
         return true;
     }
 
+    private bool CanReachWithSuction() => ToBoss.sqrMagnitude <= Range * Range &&
+        Physics2D.Linecast(box.bounds.center, playerCollider.bounds.center, walls, contacts) == 0;
+
     private void TickSuction()
     {
-        if (!PlayerInRoom) { EndSuction(); return; }
+        if (!PlayerInRoom || !CanReachWithSuction()) { EndSuction(); return; }
         Vector2 toward = ToBoss;
         if (CurrentPhase == Phase.Inhale)
         {
@@ -440,7 +455,7 @@ public sealed class SlimeBossController : MonoBehaviour, IBossEncounter
 
     private void EndSuction()
     {
-        outsideTime = pullSpeed = 0;
+        pullSpeed = 0;
         visuals.ShowBody();
         visuals.ClearWarning();
         CurrentPhase = Phase.Chase;
@@ -449,6 +464,47 @@ public sealed class SlimeBossController : MonoBehaviour, IBossEncounter
         spikes.ResumeGravity();
         suctionReady = Time.time+definition.suctionCooldown*Tempo;
         nextChoice = Time.time+definition.decisionInterval;
+    }
+
+    // One wave per encounter. Use room-reachable floor and leave space to react.
+    private void SummonSlimes()
+    {
+        summoned = true;
+        if (definition.minionPrefab == null || definition.minionCount <= 0) return;
+        var candidates = grid.GetReachableCells(grid.WorldToCell(playerCollider.bounds.center));
+        Vector2 playerCenter = playerCollider.bounds.center;
+        candidates.RemoveAll(cell =>
+        {
+            Vector2 point = grid.CellToWorld(cell);
+            return Vector2.Distance(point, playerCenter) < definition.minionSpawnDistance ||
+                box.bounds.SqrDistance(new Vector3(point.x, point.y, box.bounds.center.z)) < 4f ||
+                !definition.minionPrefab.CanSpawnAt(grid, cell) ||
+                !EnemySpawner.BodyFits(grid, definition.minionPrefab, cell);
+        });
+        candidates.Sort((a, b) => (grid.CellToWorld(a) - playerCenter).sqrMagnitude.CompareTo(
+            (grid.CellToWorld(b) - playerCenter).sqrMagnitude));
+        reinforcements = new ShadowSlimeEnemy[Mathf.Min(candidates.Count, definition.minionCount)];
+        for (int i = 0; i < reinforcements.Length && candidates.Count > 0; i++)
+        {
+            Vector2Int cell = candidates[0];
+            var rotation = Quaternion.FromToRotation(Vector3.down, (Vector2)grid.GravityAt(cell));
+            var slime = Instantiate(definition.minionPrefab, grid.CellToWorld(cell), rotation);
+            slime.Init(grid, target.transform);
+            reinforcements[i] = slime;
+            candidates.RemoveAll(other => (cell - other).sqrMagnitude <= 4);
+        }
+    }
+
+    private void ClearMinions()
+    {
+        if (reinforcements == null) return;
+        foreach (var slime in reinforcements)
+        {
+            if (slime == null) continue;
+            slime.gameObject.SetActive(false);
+            Destroy(slime.gameObject);
+        }
+        reinforcements = null;
     }
 
     private void EndTurns()
@@ -482,6 +538,7 @@ public sealed class SlimeBossController : MonoBehaviour, IBossEncounter
         spikes.Suspended = false;
         spikes.ResumeGravity();
         walker.enabled = true;
+        walker.ResumeBossChase();
         readyAt = Time.time + definition.chaosCooldown * (Enraged ? definition.enragedCooldownMultiplier : 1);
     }
 
@@ -495,6 +552,7 @@ public sealed class SlimeBossController : MonoBehaviour, IBossEncounter
 
     private void PlayerDied()
     {
+        ClearMinions();
         Cancel();
         spikes.Suspended = true;
         walker.enabled = false;
@@ -502,6 +560,7 @@ public sealed class SlimeBossController : MonoBehaviour, IBossEncounter
 
     private void Die()
     {
+        ClearMinions();
         // The shared death animation may already have disabled the colliders.
         EndTurns();
         lanePlanned = false;
@@ -522,6 +581,7 @@ public sealed class SlimeBossController : MonoBehaviour, IBossEncounter
 
     private void OnDisable()
     {
+        ClearMinions();
         Cancel();
         if (CurrentPhase == Phase.Dead) PayReward();
     }
@@ -550,7 +610,6 @@ public sealed class SlimeBossController : MonoBehaviour, IBossEncounter
         Gizmos.DrawWireSphere(body.bounds.center,body.size.x*transform.lossyScale.x*definition.suctionRange);
         if (playerCollider != null)
         {
-            UnityEditor.Handles.Label(body.bounds.max,$"Outside: {outsideTime:F1} / {definition.suctionTriggerTime:F1}s");
             if (IsSuction) Gizmos.DrawLine(playerCollider.bounds.center,body.bounds.center);
         }
         if (direction == Vector2.zero || (!lanePlanned && CurrentPhase != Phase.Flight)) return;
