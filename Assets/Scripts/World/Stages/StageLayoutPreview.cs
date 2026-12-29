@@ -7,8 +7,8 @@ namespace GravityRoguelike.World.Stages
 {
     /// <summary>
     /// Debug view of the stage maze generator (editor and development builds only).
-    /// F7: show/hide · F8: new seed · F9 / F10: previous / next stage.
-    /// Does not change the game yet.
+    /// F7: show/hide (opens on the maze of the running game) · F8: random seed ·
+    /// F9 / F10: previous / next stage. Browsing never changes the game.
     /// </summary>
     public class StageLayoutPreview : MonoBehaviour
     {
@@ -17,6 +17,10 @@ namespace GravityRoguelike.World.Stages
         private int seed = 1;
         private int stage = 1;
         private StageLayout layout;
+        private bool browsing;
+        private ProceduralGameplayDemo demo;
+        // While not browsing, show the maze the game actually generated.
+        private StageLayout Shown => !browsing && demo != null && demo.Layout != null ? demo.Layout : layout;
         private Texture2D white;
         private GUIStyle label;
 
@@ -51,11 +55,28 @@ namespace GravityRoguelike.World.Stages
         {
             var keyboard = Keyboard.current;
             if (keyboard == null) return;
-            if (keyboard.f7Key.wasPressedThisFrame) visible = !visible;
+            if (keyboard.f7Key.wasPressedThisFrame)
+            {
+                visible = !visible;
+                if (demo == null) demo = FindAnyObjectByType<ProceduralGameplayDemo>();
+                if (visible && demo != null && demo.Layout != null)
+                {
+                    // Start browsing from the game's own seed and stage.
+                    browsing = false;
+                    seed = demo.Layout.Seed;
+                    stage = demo.Layout.Stage;
+                }
+            }
             if (!visible) return;
-            if (keyboard.f8Key.wasPressedThisFrame) { seed = Random.Range(1, 100000); Rebuild(); }
-            if (keyboard.f9Key.wasPressedThisFrame && stage > 1) { stage--; Rebuild(); }
-            if (keyboard.f10Key.wasPressedThisFrame) { stage++; Rebuild(); }
+            if (keyboard.f8Key.wasPressedThisFrame) { seed = Random.Range(1, 100000); Browse(); }
+            if (keyboard.f9Key.wasPressedThisFrame && stage > 1) { stage--; Browse(); }
+            if (keyboard.f10Key.wasPressedThisFrame) { stage++; Browse(); }
+        }
+
+        private void Browse()
+        {
+            browsing = true;
+            Rebuild();
         }
 
         private static Color ColorOf(StageRoomType type) => type switch
@@ -77,7 +98,9 @@ namespace GravityRoguelike.World.Stages
 
         private void OnGUI()
         {
+            var layout = Shown;
             if (!visible || layout == null) return;
+            var here = !browsing && demo != null ? demo.CurrentNode : null;
             if (label == null)
                 label = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, fontSize = 18 };
             int n = layout.GridSize;
@@ -104,6 +127,11 @@ namespace GravityRoguelike.World.Stages
             foreach (var room in layout.Rooms)
             {
                 var r = CellRect(room.Cell);
+                if (room == here)
+                {
+                    GUI.color = Color.white;
+                    GUI.DrawTexture(new Rect(r.x - 4, r.y - 4, r.width + 8, r.height + 8), white);
+                }
                 GUI.color = ColorOf(room.Type);
                 GUI.DrawTexture(r, white);
                 GUI.color = Color.black;
@@ -111,8 +139,8 @@ namespace GravityRoguelike.World.Stages
             }
             GUI.color = Color.white;
             var info = new Rect(area.x + 8, area.yMax - 56, area.width - 16, 54);
-            GUI.Label(info, $"Stage {stage} · Seed {seed} · {layout.Rooms.Count} Räume · Boss-Distanz {layout.Boss.Distance}\n" +
-                "F8 neuer Seed · F9/F10 Stage −/+ · F7 aus");
+            GUI.Label(info, $"{(browsing ? "Vorschau" : "Aktueller Run")} · Stage {layout.Stage} · Seed {layout.Seed} · {layout.Rooms.Count} Räume · Boss-Distanz {layout.Boss.Distance}\n" +
+                "F8 zufälliger Seed · F9/F10 Stage −/+ · F7 aus (zurück zum Run)");
         }
     }
 }
