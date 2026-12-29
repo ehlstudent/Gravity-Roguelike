@@ -153,8 +153,12 @@ namespace GravityRoguelike.World
         private ShowcaseRouteClearance clearance;
         /// <summary>Most portals one room can show (one per grid side).</summary>
         public const int MaxPortals = 4;
-        [Tooltip("Stage number to generate. Endless stage progression follows in a later step.")]
-        [SerializeField, Min(1)] private int stage = 1;
+        [Tooltip("Stage a new run starts at (raise it to test later, harder stages).")]
+        [SerializeField, Min(1), UnityEngine.Serialization.FormerlySerializedAs("stage")] private int startStage = 1;
+        [Tooltip("Seconds between reaching the goal and building the next stage.")]
+        [SerializeField, Min(0f)] private float nextStageDelay = 1.2f;
+        private int stage = 1;
+        private bool advancing;
         [Tooltip("Legacy linear run weights; only read by the Merchant Balance editor tool.")]
         [SerializeField, Min(1)] private int normalWeight = 60;
         [Tooltip("Legacy linear run weights; only read by the Merchant Balance editor tool.")]
@@ -203,7 +207,12 @@ namespace GravityRoguelike.World
         private StageDifficulty Difficulty => layout != null ? layout.Difficulty : StageDifficulty.For(stage);
 
         public StageLayout Layout => layout;
+        /// <summary>Current stage number (1, 2, 3 ...). Endless.</summary>
         public int Stage => stage;
+        /// <summary>Room theme index; changes every few stages.</summary>
+        public int StageTheme => Difficulty.Theme;
+        /// <summary>Highest stage reached in this run (shown on the death screen).</summary>
+        public int StageReached => stage;
         public StageRoom CurrentNode => current?.Node;
         public bool HasVisited(StageRoom node) => rooms != null && node != null && rooms[node.Id] != null && rooms[node.Id].Visited;
         /// <summary>Doors walked from the start room; used for room themes.</summary>
@@ -289,6 +298,11 @@ namespace GravityRoguelike.World
         private void Update()
         {
             // Explicit confirmation lets players walk through a nearer portal to choose another.
+            if (playing && !generating && LevelComplete)
+            {
+                StartCoroutine(NextStage());
+                return;
+            }
             if (playing && PortalCount > 0 && PortalKeyPressed() && TryUsePortal()) return;
             if (!MerchantShopUI.BlocksInput && !externalRunFlow && !generating && Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
                 StartCoroutine(GenerateMap());
@@ -314,13 +328,43 @@ namespace GravityRoguelike.World
             return false;
         }
 
-        /// <summary>Prepare all possible destinations before the character selection screen.</summary>
+        /// <summary>Prepare all possible destinations before the character selection screen. Starts a new run.</summary>
         public IEnumerator GenerateMap()
+        {
+            if (generating) throw new InvalidOperationException("Map generation is already running.");
+            stage = startStage;
+            advancing = false;
+            yield return Build();
+        }
+
+        // Goal reached: the next, harder stage. Player, health, gold, items and upgrades carry over.
+        private IEnumerator NextStage()
+        {
+            playing = false;
+            var vfx = GravityRoguelike.VFX.GameVfx.EnsureInstance();
+            if (player != null)
+                vfx.ShowFloatingText($"Stage {stage} geschafft!", player.transform.position + Vector3.up * 1.5f, new Color(.6f, 1f, .6f), nextStageDelay + .3f);
+            if (nextStageDelay > 0f) yield return new WaitForSeconds(nextStageDelay);
+            stage++;
+            // Every milestone stage heals fully; otherwise the current health is kept.
+            var health = player != null ? player.GetComponent<GravityRoguelike.Combat.Health>() : null;
+            if (health != null && !StageDifficulty.For(stage).IsMilestone) health.PauseEncounter();
+            advancing = true;
+            yield return Build();
+            advancing = false;
+        }
+
+        private IEnumerator Build()
         {
             if (generating) throw new InvalidOperationException("Map generation is already running.");
             GravityRoguelike.Combat.ProjectileMotion.ClearRoom(gameObject.scene);
             if (roomVisuals != null) roomVisuals.BindTo(map);
-            EndRun();
+            if (advancing)
+            {
+                playing = false;
+                previousRoom = null;
+            }
+            else EndRun();
             ClearEncounter();
             if (rooms != null)
                 foreach (var option in rooms)
@@ -354,7 +398,7 @@ namespace GravityRoguelike.World
             }
             roomRenderer.Clear();
             if (itemSpawner != null) itemSpawner.Clear();
-            if (player != null) ItemEffects.ResetUpgrades(player);
+            if (player != null && !advancing) ItemEffects.ResetUpgrades(player);
             clearance = new ShowcaseRouteClearance(map);
 
             int initial = manualSeed ? seed : BitConverter.ToInt32(Guid.NewGuid().ToByteArray(), 0);
@@ -513,14 +557,15 @@ namespace GravityRoguelike.World
             if (fracturedGravity) KeepUsedFields();
             current = StartRoom;
             acceptedSeed = candidate;
-            if (merchantPool != null)
+            if (merchantPool != null && (!advancing || economy == null))
             {
                 RunEconomy.Begin(merchantPool, candidate);
                 economy = RunEconomy.Current;
                 if (shop == null) shop = gameObject.AddComponent<MerchantShopUI>();
                 shop.Bind(this, economy);
             }
-            if (!externalRunFlow) BeginPlay(player);
+            if (advancing) ResumeOnNewStage();
+            else if (!externalRunFlow) BeginPlay(player);
             return true;
         }
 
@@ -732,6 +777,32 @@ namespace GravityRoguelike.World
             EnterRoom(StartRoom);
         }
 
+        // Like BeginPlay, but keeps everything bound to the running player (economy, health, upgrades).
+        private void ResumeOnNewStage()
+        {
+            var body = player.GetComponent<Rigidbody2D>();
+            player.transform.SetPositionAndRotation(StartRoom.Spawn, Quaternion.identity);
+            player.gameObject.SetActive(true);
+            body.position = StartRoom.Spawn;
+            body.rotation = 0;
+            body.linearVelocity = Vector2.zero;
+            body.angularVelocity = 0;
+            var gravity = GravityRotator.Instance;
+            if (gravity != null)
+            {
+                gravity.BindPlayer(player);
+                gravity.enabled = true;
+            }
+            previousRoom = null;
+            playing = true;
+            EnterRoom(StartRoom);
+            var difficulty = Difficulty;
+            string note = difficulty.IsMilestone ? " · Geheilt" : "";
+            GravityRoguelike.VFX.GameVfx.EnsureInstance().ShowFloatingText($"Stage {stage}{note}",
+                (Vector3)StartRoom.Spawn + Vector3.up * 2f, new Color(.85f, .65f, 1f), 2.2f);
+            Debug.Log("[Stages] " + difficulty, this);
+        }
+
         /// <summary>Index of the door in <paramref name="room"/> that leads to <paramref name="from"/>, or -1.</summary>
         private static int DoorBack(RoomOption room, RoomOption from)
         {
@@ -765,7 +836,9 @@ namespace GravityRoguelike.World
                 goal.ResetGoal();
             }
             if (room.Key != null) room.Key.gameObject.SetActive(true);
-            economy?.Enter(room.Node.Id, IsMerchantRoom);
+            GravityRoguelike.Combat.Health.PlayerDamageScale = Difficulty.EnemyDamage;
+            // Room keys are unique per stage, so merchant stock does not carry over between stages.
+            economy?.Enter(stage * 100 + room.Node.Id, IsMerchantRoom);
             if (IsMerchantRoom) shop.Arrive();
             else if (room.Visited)
             {
@@ -776,6 +849,7 @@ namespace GravityRoguelike.World
             else if (IsCurrentBossRoom)
             {
                 room.Boss = boss = Instantiate(bossPrefab, room.BossSpawn, Quaternion.identity);
+                boss.GetComponent<GravityRoguelike.Combat.Health>().ScaleMaxHealth(Difficulty.EnemyHealth);
                 boss.Configure(enemyGrid, player.transform, room.Room.Bounds);
                 boss.Died += OnBossDied;
                 boss.ActivateEncounter();
@@ -787,6 +861,7 @@ namespace GravityRoguelike.World
                     arrivalDoor >= 0 ? room.Spawn : room.PlannedExit,
                     unchecked(acceptedSeed * 31 + room.Room.Seed), enemy =>
                     {
+                        enemy.GetComponent<GravityRoguelike.Combat.Health>().ScaleMaxHealth(Difficulty.EnemyHealth);
                         tracked.Add(enemy);
                         enemy.Died += OnRoomEnemyDied;
                     });

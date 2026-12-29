@@ -117,6 +117,8 @@ namespace GravityRoguelike.UI
             else if (screen == Screen.Death)
             {
                 Label("YOU DIED", .5f, .66f, 80, new Color(.8f, .12f, .16f));
+                var run = FindAnyObjectByType<GravityRoguelike.World.ProceduralGameplayDemo>();
+                if (run != null) Label($"Stage {run.StageReached} erreicht", .5f, .58f, 34, new Color(.85f, .65f, 1f));
                 shade.color = new Color(0, 0, 0, .35f);
             }
             else if (screen == Screen.Audio)
