@@ -66,7 +66,8 @@ public class Portal : MonoBehaviour
     public Color Tint => Destination switch
     {
         EncounterType.Hard => new Color(1f, .22f, .35f),
-        EncounterType.Merchant => new Color(1f, .85f, .15f),
+        EncounterType.Merchant => new Color(.22f, 1f, .64f),
+        EncounterType.Challenge => new Color(1f, .9f, .1f),
         EncounterType.Boss => new Color(1f, .46f, .08f),
         _ => new Color(.74f, .39f, 1f)
     };
@@ -75,6 +76,7 @@ public class Portal : MonoBehaviour
     {
         EncounterType.Hard => "Schwer",
         EncounterType.Merchant => "Händler",
+        EncounterType.Challenge => "Münzen",
         EncounterType.Boss => "Boss",
         _ => "Normal"
     };
@@ -88,6 +90,7 @@ public class Portal : MonoBehaviour
 
         var visual = GetComponent<SpriteRenderer>();
         if (visual != null) visual.color = Tint;
+        if (halo != null) halo.color = Tint * new Color(1f, 1f, 1f, .52f);
     }
 
     public bool CanEnter(PlayerController2D player) =>

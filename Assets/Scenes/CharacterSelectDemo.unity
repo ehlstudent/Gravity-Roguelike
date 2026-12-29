@@ -517,7 +517,7 @@ MonoBehaviour:
   manualSeed: 0
   seed: 123
   maxWorldGenerationAttempts: 20
-  maxRoomPairEvaluations: 30
+  maxRoomPairEvaluations: 42
   merchantPool: {fileID: 11400000, guid: 5877677318ae5ea18e1e1961dab9f69c, type: 2}
   roomRenderer: {fileID: 780976669}
   map: {fileID: 2113198093}

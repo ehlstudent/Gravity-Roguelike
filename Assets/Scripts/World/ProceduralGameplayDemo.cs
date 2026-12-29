@@ -163,6 +163,10 @@ namespace GravityRoguelike.World
         [SerializeField, Min(1)] private int hardWeight = 40;
         [SerializeField, Min(0)] private int requiredRoomKills = 5;
         [SerializeField, Min(0)] private int hardRoomKills = 7;
+        [Tooltip("Red coin offers per run. Use 8 for testing or 2 for normal play.")]
+        [SerializeField, Range(0, RoomCount - 2)] private int challengeOffers = 8;
+        private RedCoinDisplay coinDisplay;
+        public RedCoinChallenge Challenge => current?.Challenge;
 
         private sealed class RoomOption
         {
@@ -172,6 +176,7 @@ namespace GravityRoguelike.World
             public Vector2[] Exits;
             public GravityEndpointPlacementResult Leg;
             public MerchantStall Stall;
+            public RedCoinChallenge Challenge;
             public Vector2 Departure;
             public float Gravity;
             public bool Visited, Defeated;
@@ -200,7 +205,7 @@ namespace GravityRoguelike.World
         public bool IsHardRoom => current?.Type == EncounterType.Hard;
         public bool IsMerchantRoom => current?.Type == EncounterType.Merchant;
         private int Quota(EncounterType type) => type == EncounterType.Hard ? Math.Max(requiredRoomKills, hardRoomKills) : requiredRoomKills;
-        public int RemainingRoomKills => current == null || IsMerchantRoom || IsCurrentBossRoom
+        public int RemainingRoomKills => current == null || IsMerchantRoom || IsCurrentBossRoom || Challenge != null
             ? 0 : Mathf.Max(0, Quota(current.Type) - kills);
         public bool LevelComplete => goal != null && goal.Complete;
         public bool CurrentExitLocked => !IsMerchantRoom && (CurrentRoomIndex == RoomCount - 1 ? goal.Locked : ChoiceCount == 0);
@@ -248,10 +253,43 @@ namespace GravityRoguelike.World
 
         private void Update()
         {
+            if (playing && Challenge != null && !Challenge.Finished && Time.timeScale > 0 &&
+                !GravityRoguelike.UI.FrontEndMenu.BlocksGameplay) TickChallenge(Challenge);
             // Explicit confirmation lets players walk through a nearer portal to choose another.
             if (playing && (CurrentRoomIndex > 0 || ChoiceCount > 0) && PortalKeyPressed() && TryUsePortal()) return;
             if (!MerchantShopUI.BlocksInput && !externalRunFlow && !generating && Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
                 StartCoroutine(GenerateMap());
+        }
+
+        private void TickChallenge(RedCoinChallenge challenge)
+        {
+            var box = player.GetComponent<BoxCollider2D>();
+            float now = Time.time;
+            if (!challenge.Running)
+            {
+                const float scale = RedCoinDisplay.Scale;
+                if (!box.bounds.Intersects(new Bounds(challenge.Plate, new Vector3(1.4f * scale, .6f * scale, 4)))) return;
+                challenge.Start(now);
+                returnPortal.SetLocked(true);
+                coinDisplay.ShowCoins(challenge.Coins);
+                return;
+            }
+            if (!challenge.Expire(now))
+            {
+                for (int i = 0; i < challenge.Coins.Length; i++)
+                {
+                    Vector2 coin = challenge.Coins[i];
+                    const float radius = .6f * RedCoinDisplay.Scale;
+                    if ((box.ClosestPoint(coin) - coin).sqrMagnitude <= radius * radius && challenge.Collect(i, now))
+                        coinDisplay.HideCoin(i);
+                }
+                if (!challenge.Won) return;
+                economy.AddGold(RedCoinChallenge.Reward);
+            }
+            coinDisplay.Hide();
+            returnPortal.SetLocked(false);
+            returnPortal.GetComponent<SpriteRenderer>().color = Color.cyan;
+            UpdateRoomExit();
         }
 
         public bool TryUsePortal()
@@ -372,7 +410,8 @@ namespace GravityRoguelike.World
 
         private bool TryWorld(int candidate, out string reason)
         {
-            run = new PortalRun(candidate, normalWeight, hardWeight, merchantPool != null, bossPrefab != null);
+            run = new PortalRun(candidate, normalWeight, hardWeight, merchantPool != null, bossPrefab != null,
+                merchantPool != null ? challengeOffers : 0);
             var placement = RoomPlacementGenerator.Generate(new RectInt(0, 0, 240, 180), candidate,
                 42, 18, 32, 14, 24, 3, 1400).World;
             var world = new WorldData(placement.Bounds, placement.Seed);
@@ -418,7 +457,11 @@ namespace GravityRoguelike.World
                     int count = pool.Count;
                     while (count-- > 0)
                     {
-                        if (!merchant && ++evaluations > maxRoomPairEvaluations) return false;
+                        if (!merchant && ++evaluations > maxRoomPairEvaluations)
+                        {
+                            reason = $"Room evaluation budget reached at depth {depth}, option {i} ({type}).";
+                            return false;
+                        }
                         var room = pool.Dequeue();
                         var option = PrepareRoom(room, type, depth, candidate, replay);
                         if (option == null)
@@ -453,6 +496,12 @@ namespace GravityRoguelike.World
                     Vector3 max = map.CellToWorld((Vector3Int)room.LocalToWorld(shopBounds.max - Vector2Int.one));
                     exclusions.Add(new Bounds((min + max) * .5f, max - min));
                 }
+                else if (option.Challenge != null)
+                {
+                    exclusions.Add(new Bounds(option.Challenge.Plate, new Vector3(2, 2, 1)));
+                    foreach (var coin in option.Challenge.Coins)
+                        exclusions.Add(new Bounds(coin, Vector3.one * 1.5f));
+                }
                 else if (itemSpawner != null)
                 {
                     var loot = itemSpawner.SpawnInRoom(room, option.Leg.Start.Value, option.Leg.Goal.Value,
@@ -474,6 +523,42 @@ namespace GravityRoguelike.World
             }
             if (!externalRunFlow) BeginPlay(player);
             return true;
+        }
+
+        private bool TryPlate(RoomData room, Vector2Int start, BoxCollider2D box, out Vector2 plate)
+        {
+            // A neighbouring floor in the entry section lets players walk back to the route start.
+            for (int dx = 1; dx >= -1; dx -= 2)
+            {
+                var cell = start + new Vector2Int(dx, 0);
+                if (!room.ContainsLocal(cell) || room.GetCell(cell) != CellType.Empty ||
+                    !clearance.TryGroundedSpawn(room, cell, box, out var standing)) continue;
+                if (fracturedGravity && fields[room.Id].SectionAt(standing) != fields[room.Id].SectionAt(clearance.Center(room, start))) continue;
+                plate = new Vector2(standing.x, SpawnBounds(box, standing).min.y + .3f * RedCoinDisplay.Scale - .02f);
+                return true;
+            }
+            plate = default;
+            return false;
+        }
+
+        private RedCoinChallenge PlanChallenge(RoomOption option, BoxCollider2D box, List<Vector2> trace)
+        {
+            var room = option.Room;
+            var leg = option.Leg;
+            if (!fracturedGravity)
+            {
+                // Sample the same straight segments swept by ShowcaseRouteClearance.
+                Vector2 from = clearance.Center(room, leg.Start.Value);
+                foreach (var state in leg.Path)
+                {
+                    Vector2 to = clearance.Center(room, state.Position);
+                    int steps = Mathf.CeilToInt(Vector2.Distance(from, to) / .25f);
+                    for (int i = 1; i <= steps; i++) trace.Add(Vector2.Lerp(from, to, (float)i / steps));
+                    from = to;
+                }
+            }
+            return TryPlate(room, leg.Start.Value, box, out var plate)
+                ? RedCoinChallenge.Plan(option.Spawn, plate, trace) : null;
         }
 
         private BoxCollider2D ExitBox(int depth) => depth == RoomCount - 1
@@ -499,6 +584,7 @@ namespace GravityRoguelike.World
             }
 
             GravityEndpointPlacementResult leg;
+            var trace = type == EncounterType.Challenge ? new List<Vector2>() : null;
             if (fracturedGravity)
             {
                 if (!fields.TryGetValue(room.Id, out var field)) return null;
@@ -506,17 +592,24 @@ namespace GravityRoguelike.World
                 field.SetInitialDirections(InitialField(room, depth));
                 // Finds the start and all `count` exits at once; every exit route is replayed physically.
                 leg = SectionRouteSearch.Find(room, field, box, marker, clearance, replay, MinRequiredGravityRotations,
-                    MaxRequiredGravityRotations, MinStartGoalDistance, MaxPlacementEvaluations, count);
+                    MaxRequiredGravityRotations, MinStartGoalDistance, MaxPlacementEvaluations, count, trace,
+                    trace == null ? null : cell => TryPlate(room, cell, box, out _));
             }
             else
                 leg = GravityEndpointPlacement.Find(room, GravityDirection.Down, MinRequiredGravityRotations,
                     MaxRequiredGravityRotations, MinStartGoalDistance, MaxPlacementEvaluations,
                     route => clearance.Accept(room, route.Path, box, marker), new System.Random(room.Seed),
-                    cell => clearance.TryGroundedSpawn(room, cell, box, out _));
+                    cell => clearance.TryGroundedSpawn(room, cell, box, out _) &&
+                        (trace == null || TryPlate(room, cell, box, out _)));
             if (!leg.Succeeded || !clearance.TryGroundedSpawn(room, leg.Start.Value, box, out option.Spawn)) return null;
             option.Leg = leg;
             option.Exits[0] = clearance.Center(room, leg.Goal.Value);
-            if (type == EncounterType.Boss)
+            if (type == EncounterType.Challenge)
+            {
+                option.Challenge = PlanChallenge(option, box, trace);
+                if (option.Challenge == null) return null;
+            }
+            else if (type == EncounterType.Boss)
             {
                 if (!TryBossSpawn(room, leg, option.Spawn, out option.BossSpawn)) return null;
             }
@@ -642,6 +735,11 @@ namespace GravityRoguelike.World
             returnPortal.gameObject.SetActive(depth > 0);
             economy?.Enter(depth, IsMerchantRoom);
             if (IsMerchantRoom) shop.Arrive();
+            else if (Challenge != null)
+            {
+                coinDisplay ??= new RedCoinDisplay(transform);
+                if (!Challenge.Finished) coinDisplay.ShowPlate(Challenge.Plate);
+            }
             else if (room.Visited)
             {
                 foreach (var enemy in tracked)
@@ -682,7 +780,8 @@ namespace GravityRoguelike.World
         private void UpdateRoomExit()
         {
             if (!playing) return;
-            bool locked = IsCurrentBossRoom ? !bossDefeated : !IsMerchantRoom && RemainingRoomKills > 0;
+            bool locked = Challenge != null ? !Challenge.Finished :
+                IsCurrentBossRoom ? !bossDefeated : !IsMerchantRoom && RemainingRoomKills > 0;
             if (IsMerchantRoom) return; // only the return portal; no onward choices here
             if (CurrentRoomIndex == RoomCount - 1)
             {
@@ -708,12 +807,14 @@ namespace GravityRoguelike.World
 
         private void PauseRoom()
         {
+            coinDisplay?.Hide();
             foreach (var enemy in tracked) PauseEnemy(enemy);
             if (!bossDefeated) PauseEnemy(boss);
         }
 
         private void ClearEncounter()
         {
+            coinDisplay?.Hide();
             if (enemyGrid != null) enemyGrid.ActiveRoom = null;
             if (roomVisuals != null) roomVisuals.SetVisibleRoom(null);
             if (roomCamera != null) roomCamera.ClearRoom();
@@ -727,6 +828,7 @@ namespace GravityRoguelike.World
                         if (enemy != null) enemy.Died -= OnRoomEnemyDied;
                     room.Survivors.Clear();
                     room.Kills = 0;
+                    room.Challenge?.Reset();
                     room.Visited = room.Defeated = false;
                     if (room.Boss == null) continue;
                     room.Boss.Died -= OnBossDied;
@@ -743,6 +845,7 @@ namespace GravityRoguelike.World
 
         private void EndRun()
         {
+            coinDisplay?.Hide();
             playing = false;
             if (returnPortal != null) returnPortal.gameObject.SetActive(false);
             run?.Reset();
@@ -804,6 +907,7 @@ namespace GravityRoguelike.World
 
         private void OnDestroy()
         {
+            coinDisplay?.Dispose();
             if (roomCamera != null) roomCamera.ClearRoom();
             foreach (var row in options)
             {
@@ -830,7 +934,9 @@ namespace GravityRoguelike.World
             if (playing)
             {
                 int index = CurrentRoomIndex;
-                string objective = IsMerchantRoom ? "Trade, then leave through the portal (Y)" : IsCurrentBossRoom && !bossDefeated ? "Defeat the Void Bat"
+                string objective = Challenge != null && !Challenge.Finished
+                    ? (Challenge.Running ? "Collect the red coins" : "Step on the yellow plate")
+                    : IsMerchantRoom ? "Trade, then leave through the portal (Y)" : IsCurrentBossRoom && !bossDefeated ? "Defeat the Void Bat"
                     : CurrentExitLocked ? $"Enemies defeated: {kills}/{Quota(current.Type)}"
                     : index == RoomCount - 1 ? "Reach the green goal" : "Choose a portal with Y";
                 stage = goal.Complete ? "LEVEL COMPLETE" : $"Room {CurrentRoomLabel} — {current.Type}: {objective}";

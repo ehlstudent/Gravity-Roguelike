@@ -15,7 +15,8 @@ namespace GravityRoguelike.World
 
         public static GravityEndpointPlacementResult Find(RoomData room, RoomGravityField field, BoxCollider2D player,
             BoxCollider2D marker, ShowcaseRouteClearance clearance, SectionRouteReplay replay, int minimum, int maximum,
-            int minDistance, int pairLimit, int exitCount = 1)
+            int minDistance, int pairLimit, int exitCount = 1, List<Vector2> firstTrace = null,
+            Func<Vector2Int, bool> acceptStart = null)
         {
             // Branching rooms need several exits from the same start; each one is replayed on its own.
             exitCount = Math.Max(1, exitCount);
@@ -47,6 +48,7 @@ namespace GravityRoguelike.World
                 int first = sectionMap[start.x,start.y];
                 if (RoomGravityField.DirectionAt(field.Configuration,first) != GravityDirection.Down ||
                     !clearance.TryGroundedSpawn(room,start,player,out var spawn) || field.SectionAt(spawn) != first) continue;
+                if (acceptStart != null && !acceptStart(start)) continue;
                 var nodes = new List<Landing> { new Landing { Cell=start, Config=field.Configuration, Section=first, Parent=-1 } };
                 var seen = new HashSet<(Vector2Int,int,int)> { (start,field.Configuration,first) };
                 var resting = new Dictionary<Vector2Int,int> { [start]=0 };
@@ -110,7 +112,7 @@ namespace GravityRoguelike.World
                         if (node.Parent >= 0) turns.Add(node.Turn);
                     }
                     path.Reverse(); turns.Reverse();
-                    if (!replay.Accept(field,room,spawn,marker,path,turns,ref ticks)) continue;
+                    if (!replay.Accept(field,room,spawn,marker,path,turns,ref ticks, accepted.Count == 0 ? firstTrace : null)) continue;
                     if (accepted.Count == 0) { firstPath = path; firstTurns = turns; }
                     accepted.Add(index);
                     if (accepted.Count < exitCount) continue;
