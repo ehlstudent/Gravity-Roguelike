@@ -14,6 +14,8 @@ namespace GravityRoguelike.UI
         private readonly Text[] captions = new Text[PortalRun.MaxChoices];
         private readonly Text[] markers = new Text[PortalRun.MaxChoices];
         private Text label, returnLabel;
+        private Image timerBar;
+        private (int seconds, int coins, bool finished)? lastChallenge;
         private (string room, int kills, bool locked, bool complete, EncounterType type)? lastObjective;
         private Canvas canvas;
 
@@ -48,6 +50,12 @@ namespace GravityRoguelike.UI
             label.resizeTextMaxSize = 25;
             label.alignment = TextAnchor.MiddleCenter;
             label.raycastTarget = false;
+            var timer = MakeRect("Coin countdown", panel);
+            timer.anchorMin = timer.anchorMax = timer.pivot = Vector2.zero;
+            timer.sizeDelta = new Vector2(0, 5);
+            timerBar = timer.gameObject.AddComponent<Image>();
+            timerBar.raycastTarget = false;
+            timerBar.enabled = false;
             for (int i = 0; i < arrows.Length; i++)
             {
                 var slot = MakeRect("Choice", panel);
@@ -100,8 +108,15 @@ namespace GravityRoguelike.UI
             var type = demo.IsHardRoom ? EncounterType.Hard : demo.IsMerchantRoom ? EncounterType.Merchant
                 : boss ? EncounterType.Boss : EncounterType.Normal;
             var state = (demo.CurrentRoomLabel, demo.RemainingRoomKills, locked, demo.LevelComplete, type);
-            if (lastObjective != state)
+            timerBar.enabled = demo.Challenge?.Running == true;
+            if (demo.Challenge != null)
             {
+                lastObjective = null;
+                ShowChallenge(demo.Challenge);
+            }
+            else if (lastObjective != state)
+            {
+                lastChallenge = null;
                 lastObjective = state;
                 string objective = demo.LevelComplete ? "Level abgeschlossen"
                     : locked ? boss ? "Besiege den Boss" : $"Noch {demo.RemainingRoomKills} Gegner"
@@ -115,7 +130,8 @@ namespace GravityRoguelike.UI
             {
                 var point = camera.WorldToScreenPoint(demo.ReturnPortal.transform.position);
                 returnLabel.enabled = point.z > 0 && camera.pixelRect.Contains(point);
-                returnLabel.text = demo.CanReturn ? "Zurück [Y]" : "Zurück";
+                returnLabel.text = demo.ReturnPortal.Locked ? "Gesperrt" : demo.CanReturn ? "Zurück [Y]" : "Zurück";
+                returnLabel.color = demo.ReturnPortal.Locked ? new Color(1f, .4f, .4f) : Color.cyan;
                 float gap = camera.pixelHeight * .35f / camera.orthographicSize + 20f * canvas.scaleFactor;
                 returnLabel.transform.position = new Vector3(point.x, point.y + (point.y > Screen.height - gap - 110f * canvas.scaleFactor ? -gap : gap), 0);
             }
@@ -158,6 +174,27 @@ namespace GravityRoguelike.UI
 
         public static float BearingAngle(Vector2 screenDirection)
             => Mathf.Atan2(screenDirection.y, screenDirection.x) * Mathf.Rad2Deg - 90f;
+
+        private void ShowChallenge(RedCoinChallenge challenge)
+        {
+            float left = challenge.Remaining(Time.time);
+            int seconds = Mathf.CeilToInt(left);
+            var state = (seconds, challenge.Collected, challenge.Finished);
+            if (challenge.Running)
+                timerBar.rectTransform.anchorMax = new Vector2(left / RedCoinChallenge.Duration, 0);
+            if (lastChallenge == state) return;
+            lastChallenge = state;
+            label.color = new Color(1f, .87f, .35f);
+            if (challenge.Running)
+            {
+                if (seconds <= 5) label.color = new Color(1f, .32f, .28f);
+                timerBar.color = label.color;
+                label.text = $"Rote Münzen   {challenge.Collected}/{RedCoinChallenge.Count}   |   {seconds} s";
+            }
+            else if (challenge.Finished)
+                label.text = (challenge.Won ? $"+{RedCoinChallenge.Reward} Gold" : "Zeit abgelaufen") + "  |  Portal wählen [Y]";
+            else label.text = "Rote Münzen  |  Tritt auf die gelbe Platte";
+        }
 
         private static RectTransform MakeRect(string name, Transform parent)
         {

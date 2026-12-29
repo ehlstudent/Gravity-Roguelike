@@ -82,8 +82,10 @@ namespace GravityRoguelike.World
 
         // Wait at stable landings for the real cooldown. Reaching the target requires physical overlap.
         public bool Accept(RoomGravityField field, RoomData room, Vector2 spawn, BoxCollider2D marker,
-            IReadOnlyList<PlayerState> path, IReadOnlyList<GravityTurn> turns, ref int remaining)
+            IReadOnlyList<PlayerState> path, IReadOnlyList<GravityTurn> turns, ref int remaining,
+            List<Vector2> trace = null)
         {
+            trace?.Clear();
             if (influence <= 0 || path.Count != turns.Count + 1) return false;
             field.SetEntry(spawn);
             target.transform.SetPositionAndRotation(source.GetCellCenterWorld((Vector3Int)room.LocalToWorld(path[path.Count-1].Position)),
@@ -156,6 +158,8 @@ namespace GravityRoguelike.World
                     body.AddForce(down * (pull * body.mass));
                     Vector2 before = body.position;
                     if (!physics.Simulate(dt)) return false;
+                    if (trace != null && (trace.Count == 0 || (body.position - trace[^1]).sqrMagnitude >= .04f))
+                        trace.Add(body.position);
                     bool resting = (body.position-before).sqrMagnitude < .0000001f && body.linearVelocity.sqrMagnitude < .0001f;
                     if (tick < delayTicks)
                     {

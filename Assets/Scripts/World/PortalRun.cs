@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace GravityRoguelike.World
 {
-    public enum EncounterType { Normal, Hard, Merchant, Boss }
+    public enum EncounterType { Normal, Hard, Merchant, Boss, Challenge }
 
     // A row describes the options after clearing one room. All branches rejoin
     // at the next decision, so the number of prepared rooms grows linearly.
@@ -26,7 +26,7 @@ namespace GravityRoguelike.World
         public bool Open { get; private set; }
         public IReadOnlyList<EncounterType> Options(int depth) => rows[depth];
 
-        public PortalRun(int seed, int normalWeight, int hardWeight, bool merchants, bool bosses)
+        public PortalRun(int seed, int normalWeight, int hardWeight, bool merchants, bool bosses, int challengeOffers = 0)
         {
             var rng = new Random(seed ^ 0x504F5254);
             double normalChance = Math.Max(1, normalWeight) /
@@ -58,7 +58,17 @@ namespace GravityRoguelike.World
                         int k = rng.Next(j + 1);
                         (row[j], row[k]) = (row[k], row[j]);
                     }
-                    rows[section * 3 + i] = row.ToArray();
+                    int depth = section * 3 + i;
+                    // Spread offers across the run, keeping one combat choice and every special.
+                    // Append after shuffling so the other rooms' RNG sequence is unchanged.
+                    if (depth < RoomCount - 2 && (depth + 1) * challengeOffers / (RoomCount - 2)
+                        != depth * challengeOffers / (RoomCount - 2))
+                    {
+                        if (row.Contains(EncounterType.Normal) && row.Contains(EncounterType.Hard))
+                            row.RemoveAt(row.FindLastIndex(t => t == EncounterType.Normal || t == EncounterType.Hard));
+                        row.Add(EncounterType.Challenge);
+                    }
+                    rows[depth] = row.ToArray();
                 }
             }
             rows[RoomCount - 1] = Array.Empty<EncounterType>();
