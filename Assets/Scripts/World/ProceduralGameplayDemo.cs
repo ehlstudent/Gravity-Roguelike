@@ -935,9 +935,9 @@ namespace GravityRoguelike.World
         {
             if (defeated != boss) return;
             current.Defeated = true;
-            // The key appears where the boss started: a verified, reachable spot in its room.
+            // The key appears where the boss died (it floats, so mid-air is fine).
             if (!hasKey && current.Key == null)
-                current.Key = StageKey.Spawn(transform, current.BossSpawn, OnKeyCollected);
+                current.Key = StageKey.Spawn(transform, defeated.transform.position, OnKeyCollected);
             UpdateRoomExit();
         }
 

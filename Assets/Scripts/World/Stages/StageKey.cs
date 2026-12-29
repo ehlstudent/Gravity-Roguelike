@@ -27,11 +27,11 @@ namespace GravityRoguelike.World.Stages
             key.collected = onCollected;
             var trigger = go.AddComponent<CircleCollider2D>();
             trigger.isTrigger = true;
-            trigger.radius = .6f;
+            trigger.radius = .45f;
 
             var halo = new GameObject("Key glow").AddComponent<SpriteRenderer>();
             halo.transform.SetParent(go.transform, false);
-            halo.transform.localScale = Vector3.one * 2.4f;
+            halo.transform.localScale = Vector3.one * 1.3f;
             halo.sprite = VfxAssets.SoftCircle;
             halo.sharedMaterial = VfxAssets.GlowMaterial;
             halo.color = new Color(1f, .8f, .25f, .55f);
@@ -52,7 +52,7 @@ namespace GravityRoguelike.World.Stages
         {
             if (taken) return;
             float t = Time.time;
-            art.localPosition = new Vector3(0, Mathf.Sin(t * 2.5f) * .15f, 0);
+            art.localPosition = new Vector3(0, Mathf.Sin(t * 2.5f) * .08f, 0);
             art.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(t * 1.7f) * 12f);
             var player = FindPlayer();
             if (player == null) return;
@@ -108,7 +108,7 @@ namespace GravityRoguelike.World.Stages
             }
             texture.SetPixels(pixels);
             texture.Apply();
-            keySprite = Sprite.Create(texture, new Rect(0, 0, w, h), new Vector2(.5f, .5f), 16f);
+            keySprite = Sprite.Create(texture, new Rect(0, 0, w, h), new Vector2(.5f, .5f), 32f); // 0.75 x 0.375 units
             return keySprite;
         }
 
