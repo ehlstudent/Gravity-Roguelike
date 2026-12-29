@@ -1,5 +1,6 @@
 using UnityEngine;
 using GravityRoguelike.World;
+using GravityRoguelike.World.Visuals;
 using UnityEngine.SceneManagement;
 using GravityRoguelike.VFX;
 
@@ -31,6 +32,11 @@ public class Portal : MonoBehaviour
     public void SetLocked(bool locked)
     {
         Locked = locked;
+        if (TryGetComponent<PortalGravityVisuals>(out var gate))
+        {
+            gate.SetAppearance(Destination, locked);
+            return;
+        }
         var visual = GetComponent<SpriteRenderer>();
         if (visual == null) return;
 
@@ -87,7 +93,7 @@ public class Portal : MonoBehaviour
         SetLocked(false);
 
         var visual = GetComponent<SpriteRenderer>();
-        if (visual != null) visual.color = Tint;
+        if (visual != null && !TryGetComponent<PortalGravityVisuals>(out _)) visual.color = Tint;
     }
 
     public bool CanEnter(PlayerController2D player) =>
