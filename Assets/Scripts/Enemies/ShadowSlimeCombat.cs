@@ -130,7 +130,11 @@ public class ShadowSlimeCombat : MonoBehaviour
                 if (receiver == null || receiver.IsDead || Physics2D.Linecast(Origin, hit.bounds.center, blockingLayers)) continue;
                 // Consume the attack even if player immunity rejects the damage.
                 hitPlayer = true;
-                receiver.TakeDamage(new DamageInfo { amount = damage, sourcePosition = Origin, knockbackForce = attackKnockback });
+                receiver.TakeDamage(new DamageInfo
+                {
+                    amount = damage, element = walker.Element,
+                    sourcePosition = Origin, knockbackForce = attackKnockback
+                });
                 return;
             }
         }

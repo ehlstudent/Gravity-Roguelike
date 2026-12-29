@@ -41,6 +41,18 @@ namespace GravityRoguelike.Tests
         }
 
         [Test]
+        public void IceCancelsDashAndBlocksAnotherEvenWithoutCooldown()
+        {
+            Set("dashCooldown", 0f);
+            Assert.IsTrue((bool)Call("TryStartDash"));
+            typeof(PlayerController2D).GetMethod("OnHit", BindingFlags.NonPublic | BindingFlags.Instance)
+                .Invoke(player, new object[] { new DamageInfo { element = EnemyElement.Ice } });
+            Assert.IsTrue(player.IsSlowed);
+            Assert.IsFalse(player.IsDashing);
+            Assert.IsFalse((bool)Call("TryStartDash"));
+        }
+
+        [Test]
         public void GroundJumpThenOneAirJumpButNoThirdJump()
         {
             Set("coyoteTimer", 0.1f);

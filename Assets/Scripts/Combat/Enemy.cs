@@ -24,6 +24,21 @@ public abstract class Enemy : MonoBehaviour
 
     // True while stunned: movement scripts check this before steering
     public bool IsStunned => Time.time < stunnedUntil;
+    public EnemyElement Element { get; private set; }
+
+    public void SetElement(EnemyElement element)
+    {
+        Element = element;
+        Color tint = element switch
+        {
+            EnemyElement.Ice => new Color(.35f, .9f, 1f),
+            EnemyElement.Fire => new Color(1f, .38f, .18f),
+            EnemyElement.Poison => new Color(.5f, 1f, .25f),
+            _ => Color.white
+        };
+        foreach (var sprite in GetComponentsInChildren<SpriteRenderer>(true))
+            sprite.color = new Color(tint.r, tint.g, tint.b, sprite.color.a);
+    }
 
     // Room, loot or UI can subscribe to learn about deaths
     public event Action<Enemy> Died;
@@ -104,6 +119,7 @@ public abstract class Enemy : MonoBehaviour
         target.TakeDamage(new DamageInfo
         {
             amount = contactDamage,
+            element = Element,
             sourcePosition = transform.position,
             knockbackForce = contactKnockback
         });

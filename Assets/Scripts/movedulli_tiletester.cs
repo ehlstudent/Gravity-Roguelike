@@ -29,6 +29,11 @@ public class PlayerController2D : MonoBehaviour
     private bool airJumpAvailable = true;
     private bool awaitingGroundSeparation;
     public bool IsDashing => dashRemaining > 0f;
+    private ElementalEffects effects;
+    public bool IsSlowed => effects.IsSlowed(Time.time);
+    public bool IsPoisoned => effects.IsPoisoned;
+    public float IceRemaining => effects.IceRemaining(Time.time);
+    public float PoisonRemaining => effects.PoisonRemaining(Time.time);
     public float DashCooldownRemaining => Mathf.Max(0f, nextDashTime - Time.time);
     public float DashRechargeProgress => dashCooldown <= 0f ? 1f : Mathf.Clamp01(1f - DashCooldownRemaining / dashCooldown);
 
@@ -161,12 +166,18 @@ public class PlayerController2D : MonoBehaviour
         moveAction.Disable();
         jumpAction.Disable();
         dashAction.Disable();
+        effects = default;
         dashRemaining = 0f;
     }
 
     private void Update()
     {
         if (Time.timeScale <= 0f || health.IsDead || GravityRoguelike.UI.FrontEndMenu.BlocksGameplay) return;
+        if (effects.ConsumePoisonTick(Time.time))
+        {
+            health.TakeDamage(1);
+            if (health.IsDead) return;
+        }
         // Stand "upright" relative to the current gravity (see GravityRotator)
         AlignToGravity();
 
@@ -225,6 +236,7 @@ public class PlayerController2D : MonoBehaviour
         Vector2 right = transform.right;
         float upSpeed = Vector2.Dot(rb.linearVelocity, up);
         float sideSpeed = horizontalInput * moveSpeed * (1 + RunEconomy.Bonus(ShopEffect.Movement));
+        if (IsSlowed) sideSpeed *= .5f;
         if (!IsDashing)
             sideSpeed = localGravity.Adjustment.Steer(Vector2.Dot(rb.linearVelocity, right), sideSpeed);
 
@@ -279,7 +291,7 @@ public class PlayerController2D : MonoBehaviour
 
     private bool TryStartDash()
     {
-        if (IsDashing || Time.time < nextDashTime) return false;
+        if (IsSlowed || IsDashing || Time.time < nextDashTime) return false;
         dashSign = Mathf.Abs(horizontalInput) > 0.01f ? Mathf.Sign(horizontalInput) : Mathf.Sign(transform.localScale.x);
         dashRemaining = dashDuration;
         nextDashTime = Time.time + dashCooldown;
@@ -372,6 +384,8 @@ public class PlayerController2D : MonoBehaviour
     // Pushes away from the hit source and locks movement input briefly.
     private void OnHit(DamageInfo info)
     {
+        effects.Apply(info.element, Time.time);
+        if (info.element == EnemyElement.Ice) dashRemaining = 0f;
         if (info.knockbackForce <= 0f) return;
         dashRemaining = 0f;
 

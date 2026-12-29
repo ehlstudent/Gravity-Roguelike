@@ -85,6 +85,7 @@ public class BatProjectile : MonoBehaviour
             if (target != null) target.TakeDamage(new DamageInfo
             {
                 amount = damage,
+                element = owner.TryGetComponent<Enemy>(out var shooter) ? shooter.Element : EnemyElement.None,
                 sourcePosition = transform.position,
                 knockbackForce = knockback
             });

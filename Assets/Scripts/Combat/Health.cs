@@ -8,6 +8,7 @@ namespace GravityRoguelike.Combat
     public struct DamageInfo
     {
         public Transform attacker;
+        public EnemyElement element;
         public int amount;              // how much health to remove
         public Vector2 sourcePosition;  // where the hit came from (for knockback direction)
         public float knockbackForce;    // push strength, 0 = no knockback
@@ -96,6 +97,7 @@ namespace GravityRoguelike.Combat
                 info.amount += Mathf.RoundToInt(run.Value(ShopEffect.Damage));
                 run.Leech();
             }
+            if (info.element == EnemyElement.Fire) info.amount += 2;
             CurrentHealth = Mathf.Max(0, CurrentHealth - info.amount);
             Damaged?.Invoke(info);
             AnyDamaged?.Invoke(this, info);

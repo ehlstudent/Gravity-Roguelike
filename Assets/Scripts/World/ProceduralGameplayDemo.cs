@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using GravityRoguelike.Items;
+using GravityRoguelike.Combat;
 using GravityRoguelike.World.Visuals;
 using GravityRoguelike.Economy;
 using UnityEngine;
@@ -198,6 +199,14 @@ namespace GravityRoguelike.World
         public bool ShowPortalObjective => playing && player != null && player.isActiveAndEnabled;
         public bool IsCurrentBossRoom => current?.Type == EncounterType.Boss;
         public bool IsHardRoom => current?.Type == EncounterType.Hard;
+        public EnemyElement RoomElement => IsHardRoom ? ElementForSeed(current.Room.Seed) : EnemyElement.None;
+
+        public static EnemyElement ElementForSeed(int seed) => ((uint)seed % 3) switch
+        {
+            0 => EnemyElement.Ice,
+            1 => EnemyElement.Fire,
+            _ => EnemyElement.Poison
+        };
         public bool IsMerchantRoom => current?.Type == EncounterType.Merchant;
         private int Quota(EncounterType type) => type == EncounterType.Hard ? Math.Max(requiredRoomKills, hardRoomKills) : requiredRoomKills;
         public int RemainingRoomKills => current == null || IsMerchantRoom || IsCurrentBossRoom
@@ -663,6 +672,7 @@ namespace GravityRoguelike.World
                 enemySpawner.SpawnInRoom(enemyGrid, player.transform, room.Room.Bounds, room.Spawn, room.Exits[0],
                     unchecked(acceptedSeed * 31 + room.Room.Seed), enemy =>
                     {
+                        if (IsHardRoom) enemy.SetElement(RoomElement);
                         tracked.Add(enemy);
                         enemy.Died += OnRoomEnemyDied;
                     });

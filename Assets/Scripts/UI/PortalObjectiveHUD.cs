@@ -1,4 +1,5 @@
 using GravityRoguelike.World;
+using GravityRoguelike.Combat;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -14,7 +15,7 @@ namespace GravityRoguelike.UI
         private readonly Text[] captions = new Text[PortalRun.MaxChoices];
         private readonly Text[] markers = new Text[PortalRun.MaxChoices];
         private Text label, returnLabel;
-        private (string room, int kills, bool locked, bool complete, EncounterType type)? lastObjective;
+        private (string room, int kills, bool locked, bool complete, EncounterType type, EnemyElement element)? lastObjective;
         private Canvas canvas;
 
         private void Awake()
@@ -99,14 +100,20 @@ namespace GravityRoguelike.UI
             panel.anchoredPosition = new Vector2(0, -top);
             var type = demo.IsHardRoom ? EncounterType.Hard : demo.IsMerchantRoom ? EncounterType.Merchant
                 : boss ? EncounterType.Boss : EncounterType.Normal;
-            var state = (demo.CurrentRoomLabel, demo.RemainingRoomKills, locked, demo.LevelComplete, type);
+            var state = (demo.CurrentRoomLabel, demo.RemainingRoomKills, locked, demo.LevelComplete, type, demo.RoomElement);
             if (lastObjective != state)
             {
                 lastObjective = state;
                 string objective = demo.LevelComplete ? "Level abgeschlossen"
                     : locked ? boss ? "Besiege den Boss" : $"Noch {demo.RemainingRoomKills} Gegner"
                     : final ? "Ziel freigeschaltet" : "Portal wählen [Y]";
-                string mode = demo.IsHardRoom ? " · Schwer" : demo.IsMerchantRoom ? " · Händler" : boss ? " · Boss" : "";
+                string mode = demo.RoomElement switch
+                {
+                    EnemyElement.Ice => " · Schwer (Eis)",
+                    EnemyElement.Fire => " · Schwer (Feuer)",
+                    EnemyElement.Poison => " · Schwer (Gift)",
+                    _ => demo.IsMerchantRoom ? " · Händler" : boss ? " · Boss" : ""
+                };
                 label.text = $"Raum {demo.CurrentRoomLabel}{mode}  |  {objective}";
                 label.color = locked ? new Color(1f, .55f, .5f) : new Color(.85f, .65f, 1f);
             }

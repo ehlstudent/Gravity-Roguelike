@@ -12,6 +12,8 @@ namespace GravityRoguelike.UI
         private RectTransform fill;
         private Image fillImage;
         private Text label;
+        private Text iceLabel, poisonLabel;
+        private int iceTenths, poisonTenths;
         private PlayerController2D player;
         private Health health;
         private float nextSearch;
@@ -81,7 +83,43 @@ namespace GravityRoguelike.UI
             fill.offsetMin = fill.offsetMax = Vector2.zero;
             fillImage = fill.gameObject.AddComponent<Image>();
             fillImage.raycastTarget = false;
+            iceLabel = CreateEffect(panel, "Eis", new Color(.4f, .9f, 1f));
+            poisonLabel = CreateEffect(panel, "Gift", new Color(.63f, 1f, .36f));
             root.SetActive(false);
+        }
+
+        private Text CreateEffect(RectTransform panel, string title, Color tint)
+        {
+            var row = Rect(title, panel);
+            row.anchorMin = row.anchorMax = row.pivot = Vector2.up;
+            row.sizeDelta = new Vector2(panel.sizeDelta.x, 42);
+            row.gameObject.AddComponent<Image>().color = new Color(.06f, .025f, .09f, .95f);
+            var stripe = Rect("Accent", row);
+            stripe.anchorMin = Vector2.zero;
+            stripe.anchorMax = Vector2.up;
+            stripe.offsetMin = Vector2.zero;
+            stripe.offsetMax = new Vector2(5, 0);
+            stripe.gameObject.AddComponent<Image>().color = tint;
+            var text = Rect("Countdown", row).gameObject.AddComponent<Text>();
+            text.rectTransform.sizeDelta = row.sizeDelta;
+            text.font = label.font;
+            text.fontSize = 21;
+            text.fontStyle = FontStyle.Bold;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.color = tint;
+            row.gameObject.SetActive(false);
+            return text;
+        }
+
+        private static void ShowEffect(Text text, string title, float seconds, float height, ref int previous)
+        {
+            int tenths = Mathf.CeilToInt(seconds * 10f);
+            var row = (RectTransform)text.transform.parent;
+            if (tenths > 0) row.anchoredPosition = new Vector2(0, height);
+            if (tenths == previous) return;
+            previous = tenths;
+            row.gameObject.SetActive(tenths > 0);
+            if (tenths > 0) text.text = $"{title}   |   {tenths / 10f:0.0} s";
         }
 
         private void Update()
@@ -96,9 +134,12 @@ namespace GravityRoguelike.UI
             root.SetActive(visible);
             if (!visible) return;
             float remaining = player.DashCooldownRemaining;
-            bool ready = remaining <= 0f && !player.IsDashing;
-            label.text = player.IsDashing ? "DASH  |  Aktiv" : ready ? "DASH  |  Bereit  [Shift]"
+            bool ready = remaining <= 0f && !player.IsDashing && !player.IsSlowed;
+            label.text = player.IsSlowed ? "DASH  |  Gesperrt (Eis)"
+                : player.IsDashing ? "DASH  |  Aktiv" : ready ? "DASH  |  Bereit  [Shift]"
                 : $"DASH  |  {Mathf.Ceil(remaining * 10f) / 10f:0.0} s";
+            ShowEffect(iceLabel, "EIS  -50% Tempo", player.IceRemaining, 50, ref iceTenths);
+            ShowEffect(poisonLabel, "VERGIFTET", player.PoisonRemaining, iceTenths > 0 ? 100 : 50, ref poisonTenths);
             fill.anchorMax = new Vector2(player.DashRechargeProgress, 1f);
             fillImage.color = ready ? ReadyColor : ChargingColor;
             label.color = ready ? ReadyColor : Color.white;
