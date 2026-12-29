@@ -44,7 +44,11 @@ namespace GravityRoguelike.World.Stages
     public sealed class StageLayout
     {
         public const int DefaultGridSize = 5;
-        private const int Attempts = 24;
+        private const int Attempts = 32;
+        /// <summary>Fewer dead ends than this means the maze is mostly one long corridor.</summary>
+        private const int MinDeadEnds = 3;
+        /// <summary>Boss distance above this share of the room count means a snake.</summary>
+        private const float MaxBossDistanceShare = .6f;
         private static readonly Vector2Int[] Steps = { Vector2Int.up, Vector2Int.right, Vector2Int.down, Vector2Int.left };
 
         public int Seed { get; }
@@ -62,6 +66,8 @@ namespace GravityRoguelike.World.Stages
         public static StageDirection Opposite(StageDirection direction) => (StageDirection)(((int)direction + 2) % 4);
         public static Vector2Int Step(StageDirection direction) => Steps[(int)direction];
 
+        public int DeadEndCount => rooms.FindAll(r => r.IsDeadEnd && r != Start).Count;
+
         public StageRoom At(Vector2Int cell) =>
             cell.x >= 0 && cell.y >= 0 && cell.x < GridSize && cell.y < GridSize ? grid[cell.x, cell.y] : null;
 
@@ -77,7 +83,9 @@ namespace GravityRoguelike.World.Stages
             var difficulty = StageDifficulty.For(stage);
             int count = Mathf.Clamp(difficulty.RoomCount, 4, gridSize * gridSize);
             int minBossDistance = Mathf.Max(3, count / 3);
+            int maxBossDistance = Mathf.CeilToInt(count * MaxBossDistanceShare);
             StageLayout best = null;
+            int bestScore = int.MinValue;
             for (int attempt = 0; attempt < Attempts; attempt++)
             {
                 var rng = new System.Random(unchecked(seed * 486187739 + stage * 7919 + attempt * 104729));
@@ -85,8 +93,12 @@ namespace GravityRoguelike.World.Stages
                 layout.Grow(rng, count);
                 layout.AddLoops(rng, rng.Next(1, 3));
                 layout.AssignTypes(rng);
-                if (best == null || layout.Boss.Distance > best.Boss.Distance) best = layout;
-                if (layout.Boss.Distance >= minBossDistance) return layout;
+                int boss = layout.Boss.Distance, deadEnds = layout.DeadEndCount;
+                bool far = boss >= minBossDistance, branchy = boss <= maxBossDistance && deadEnds >= MinDeadEnds;
+                if (far && branchy) return layout;
+                // Otherwise keep the closest miss: branching matters more than raw boss distance.
+                int score = (far ? 100 : boss) + (branchy ? 200 : deadEnds * 10);
+                if (score > bestScore) { bestScore = score; best = layout; }
             }
             return best;
         }

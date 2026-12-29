@@ -32,7 +32,7 @@ namespace GravityRoguelike.World.Stages
         {
             Stage = Mathf.Max(1, stage);
             int s = Stage - 1;
-            RoomCount = Mathf.Min(9 + s, 18);
+            RoomCount = Mathf.Min(12 + s, 20);
             HardChance = Mathf.Min(.2f + .05f * s, .6f);
             MerchantChance = .6f;
             EnemyHealth = 1f + .15f * s;
