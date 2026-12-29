@@ -25,6 +25,22 @@ public class WalkerEnemy : Enemy
     private float noAggroUntil;                // time until which the walker ignores the player
     [SerializeField] private float chaseSpeed = 4f;   // speed while chasing (patrol keeps using walkSpeed)
     [SerializeField] private float chaseAcceleration = 4f;   // speed gained per second (2 -> 4 takes ~0.5 s)
+    private bool useBossFootprint;
+    internal float BossWalkSpeed => walkSpeed;
+    internal void ConfigureBossMovement(float speedFactor, float sizeFactor)
+    {
+        useBossFootprint = true;
+        walkSpeed *= speedFactor;
+        chaseSpeed *= speedFactor;
+        bodyRadius *= sizeFactor;
+        stunDuration = 0f;
+        ResumeBossChase();
+    }
+    internal void ResumeBossChase()
+    {
+        jumpRequested = false;
+        StartChasing();
+    }
     private float currentSpeed;                              // the speed we are really using right now
     [SerializeField] private float yieldCooldown = 0.1f;   // pause between yield decisions, stops tick-by-tick flipping
     private float noYieldUntil;                          // Time.time until which this walker won't flip again
@@ -50,6 +66,13 @@ public class WalkerEnemy : Enemy
         // Slime pivots are at their feet. Use the body centre so contact rounding
         // cannot classify a grounded slime as being inside the floor tile.
         Vector2Int cell = roomGrid.WorldToCell(bodyCollider != null ? (Vector2)bodyCollider.bounds.center : rb.position);
+
+        if (useBossFootprint)
+        {
+            Vector2 half = bodyCollider.bounds.extents;
+            float depth = Mathf.Abs(gravityDir.x)*half.x + Mathf.Abs(gravityDir.y)*half.y;
+            cell = roomGrid.WorldToCell((Vector2)bodyCollider.bounds.center + gravityDir*(depth-WallSkin));
+        }
 
         float tangentSpeed = state == State.Patrolling
             ? PatrolSpeed(cell, g)
@@ -148,7 +171,7 @@ public class WalkerEnemy : Enemy
     // and steer towards the next waypoint.
     private float ChaseSpeed(Vector2Int cell, Vector2Int g, Vector2 tangent)
     {
-        if (Vector2.Distance(rb.position, player.position) > loseRadius)
+        if (!useBossFootprint && Vector2.Distance(rb.position, player.position) > loseRadius)
         {
             StopChasing("player out of range", false);
             return 0f;
@@ -168,7 +191,7 @@ public class WalkerEnemy : Enemy
 
             if (path == null)
             {
-                StopChasing("no path to player", true);
+                if (!useBossFootprint) StopChasing("no path to player", true);
                 return 0f;
             }
         }
@@ -206,10 +229,24 @@ public class WalkerEnemy : Enemy
         Vector2Int playerCell = roomGrid.WorldToCell(player.position);
         if (!roomGrid.TryFindGround(playerCell, out Vector2Int goal))
         {
-            path = null;
-            return;
+            if (!useBossFootprint) { path = null; return; }
+            goal = playerCell;
         }
-        path = Pathfinder.FindPath(cell, goal, roomGrid.WalkingNeighbors, roomGrid.SearchBounds);
+        path = useBossFootprint ? Pathfinder.FindPath(cell, goal, BossNeighbors, roomGrid.SearchBounds, allowPartial: true) :
+            Pathfinder.FindPath(cell, goal, roomGrid.WalkingNeighbors, roomGrid.SearchBounds);
+    }
+
+    private IEnumerable<Vector2Int> BossNeighbors(Vector2Int cell)
+    {
+        foreach (var next in roomGrid.WalkingNeighbors(cell))
+        {
+            Vector2 down = roomGrid.GravityAt(next);
+            var box = (BoxCollider2D)bodyCollider;
+            Vector2 size = Vector2.Scale(box.size,transform.lossyScale);
+            Vector2 worldSize = down.x == 0 ? size : new Vector2(size.y,size.x);
+            Vector2 center = roomGrid.CellToWorld(next) - down*(size.y*.5f-.5f+.05f);
+            if (VoidBatBoss.Fits(roomGrid,roomGrid.SearchBounds,center,worldSize)) yield return next;
+        }
     }
 
     // Switches from patrolling to chasing and resets the chase bookkeeping.

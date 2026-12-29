@@ -64,8 +64,13 @@ namespace GravityRoguelike.World
             rows[RoomCount - 1] = Array.Empty<EncounterType>();
         }
 
+        private readonly List<BossId> defeatedBosses = new List<BossId>();
+        public IReadOnlyList<BossId> DefeatedBosses => defeatedBosses;
+        internal void RecordDefeat(BossId id) => defeatedBosses.Add(id);
+
         public void Reset()
         {
+            defeatedBosses.Clear();
             Array.Clear(counted, 0, counted.Length);
             Depth = BossOffers = MerchantOffers = 0;
             roomLabel = null;

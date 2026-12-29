@@ -95,7 +95,7 @@ namespace GravityRoguelike.UI
             bool locked = demo.CurrentExitLocked;
             bool final = demo.CurrentRoomIndex == ProceduralGameplayDemo.RoomCount - 1;
             // The boss health bar uses physical screen pixels; reserve its full height.
-            float top = boss && demo.Boss != null && demo.Boss.EncounterActive ? 84f / canvas.scaleFactor : 20f;
+            float top = boss && demo.CurrentBoss != null && demo.CurrentBoss.EncounterActive ? 84f / canvas.scaleFactor : 20f;
             panel.anchoredPosition = new Vector2(0, -top);
             var type = demo.IsHardRoom ? EncounterType.Hard : demo.IsMerchantRoom ? EncounterType.Merchant
                 : boss ? EncounterType.Boss : EncounterType.Normal;

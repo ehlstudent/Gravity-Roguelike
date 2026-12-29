@@ -11,7 +11,9 @@ namespace GravityRoguelike.Economy
         void Awake() => enemy = GetComponent<Enemy>();
         void OnEnable() => enemy.Died += Drop;
         void OnDisable() => enemy.Died -= Drop;
-        void Drop(Enemy defeated)
+        void Drop(Enemy defeated) => Scatter(3);
+
+        internal void Scatter(int piles)
         {
             var run = RunEconomy.Current;
             if (run == null || run.Player == null || table == null || table.pickup == null) return;
@@ -43,7 +45,7 @@ namespace GravityRoguelike.Economy
                     return;
                 }
             }
-            int count = Mathf.Min(3,amount);
+            int count = Mathf.Clamp(piles,1,amount);
             float offset = (float)drops.NextDouble();
             for (int i = 0; i < count; i++)
             {

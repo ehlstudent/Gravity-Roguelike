@@ -5,7 +5,7 @@ using UnityEngine;
 
 /// <summary>Room-bound flying boss. Reuses the enemy pathfinder and shared damage/projectile system.</summary>
 [RequireComponent(typeof(BoxCollider2D))]
-public class VoidBatBoss : Enemy
+public class VoidBatBoss : Enemy, GravityRoguelike.World.IBossEncounter
 {
     public enum Phase { Dormant, Approach, WarnShot, WarnDash, Dash, Takeoff, Dead }
     [SerializeField] private BatProjectile projectilePrefab;
@@ -16,6 +16,8 @@ public class VoidBatBoss : Enemy
     [UnityEngine.Serialization.FormerlySerializedAs("recoveryDuration")]
     [SerializeField, Min(.1f)] private float repositionDuration = 1.2f;
     [SerializeField, Min(.1f)] private float attackRange = 7f;
+    public string DisplayName => "VOID-FLEDERMAUS";
+    public event System.Action<GravityRoguelike.World.BossId> BossDefeated;
     public Phase CurrentPhase { get; private set; }
     public Health BossHealth => health;
     public bool EncounterActive => CurrentPhase != Phase.Dormant && CurrentPhase != Phase.Dead;
@@ -214,6 +216,7 @@ public class VoidBatBoss : Enemy
     protected override void OnDeath()
     {
         CurrentPhase = Phase.Dead;
+        BossDefeated?.Invoke(GravityRoguelike.World.BossId.Bat);
         body.enabled = false;
         rb.linearVelocity = Vector2.zero;
         ClearShots();

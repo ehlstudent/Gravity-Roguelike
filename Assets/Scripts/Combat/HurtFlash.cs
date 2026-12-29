@@ -21,7 +21,8 @@ namespace GravityRoguelike.Combat
         private SpriteRenderer[] sprites;
         private Material[] originals;
         private MaterialPropertyBlock properties;
-        private float flashStarted;
+        [SerializeField, Min(0)] private float minimumFlashInterval;
+        private float flashStarted = float.NegativeInfinity;
         private bool flashing;
         private static bool stopping;
         private static float stopUntil;
@@ -44,6 +45,7 @@ namespace GravityRoguelike.Combat
 
         private void OnDamaged(DamageInfo info)
         {
+            if (Time.unscaledTime - flashStarted < minimumFlashInterval) return;
             flashStarted = Time.unscaledTime;
             if (!flashing && flashMaterial != null)
             {

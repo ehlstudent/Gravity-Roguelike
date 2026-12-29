@@ -36,6 +36,31 @@ public class ShadowSlimeCombat : MonoBehaviour
     private float nextHurtAt;
     private readonly List<Collider2D> hits = new List<Collider2D>(8);
 
+    public bool CanStartSpecial => state == State.Chase;
+    private SlimeBossController boss;
+    internal float TriggerRange => attackTriggerRange;
+    internal bool InSpikeRange => target != null && Vector2.Distance(Origin,target.position) <= attackTriggerRange
+        && !Physics2D.Linecast(Origin,target.position,blockingLayers);
+    private bool armored;
+    internal bool Suspended { get; set; }
+    internal void ResumeGravity() => AlignWithGravity(Vector2Int.RoundToInt(localGravity.Down));
+    internal void ConfigureBoss(BossDefinition settings)
+    {
+        armored = true;
+        boss = GetComponent<SlimeBossController>();
+        spikeLength = settings.spikeReach;
+        spikeWidth = settings.spikeWidth;
+        attackCooldown = settings.spikeCooldown;
+        attackTriggerRange *= settings.scale;
+        damage *= settings.spikeDamageMultiplier;
+        attackKnockback *= settings.spikeKnockbackMultiplier;
+    }
+
+    internal void StaggerWhileChasing()
+    {
+        if (state == State.Chase) StartHurt();
+    }
+
     private void Awake()
     {
         walker = GetComponent<ShadowSlimeEnemy>();
@@ -51,25 +76,31 @@ public class ShadowSlimeCombat : MonoBehaviour
     private void OnEnable()
     {
         localGravity.DirectionChanged += AlignWithGravity;
-        AlignWithGravity(Vector2Int.RoundToInt(Physics2D.gravity.normalized));
+        if (armored) localGravity.Sample();
+        AlignWithGravity(Vector2Int.RoundToInt(armored ? localGravity.Down : Physics2D.gravity.normalized));
     }
 
     private void AlignWithGravity(Vector2Int down)
     {
-        if (down == Vector2Int.zero) return;
+        if (down == Vector2Int.zero || Suspended || (armored && (!gameObject.activeInHierarchy || !body.simulated))) return;
+        Vector2 center = armored ? (Vector2)GetComponent<BoxCollider2D>().bounds.center : Vector2.zero;
         float angle = Mathf.Atan2(down.y, down.x) * Mathf.Rad2Deg + 90f;
         // Rotate the animated sprite and its local hitboxes together, including during attacks/death.
         body.rotation = angle;
         transform.rotation = Quaternion.Euler(0, 0, angle);
+        if (armored)
+        {
+            var box = GetComponent<BoxCollider2D>();
+            body.position += center - (Vector2)transform.TransformPoint(box.offset);
+        }
     }
 
     private void FixedUpdate()
     {
-        if (state == State.Dead || target == null) return;
+        if (Suspended || state == State.Dead || target == null) return;
         Vector2 up = -localGravity.Down;
         Vector2 tangent = new Vector2(up.y, -up.x);
-        if (state == State.Chase && Vector2.Distance(Origin, target.position) <= attackTriggerRange
-            && !Physics2D.Linecast(Origin, target.position, blockingLayers))
+        if (state == State.Chase && InSpikeRange)
         {
             if (Time.time >= nextAttackAt && !walker.IsStunned)
             {
@@ -77,6 +108,7 @@ public class ShadowSlimeCombat : MonoBehaviour
                 spikesActive = hitPlayer = false;
                 walker.enabled = false;
                 body.linearVelocity = up * Vector2.Dot(body.linearVelocity, up);
+                if (boss != null) animator.speed = .3f / boss.SpikeWindup; // First full extension at clip time 0.30.
                 animator.SetTrigger("Attack");
             }
             else walker.enabled = false;
@@ -105,6 +137,7 @@ public class ShadowSlimeCombat : MonoBehaviour
     public void ExtendSpikes()
     {
         if (state != State.Attack || health.IsDead) return;
+        if (boss != null) animator.speed = 1;
         spikesActive = true;
         DamagePlayer();
     }
@@ -141,15 +174,21 @@ public class ShadowSlimeCombat : MonoBehaviour
         if (state != State.Attack) return;
         spikesActive = false;
         state = State.Cooldown;
-        nextAttackAt = Time.time + attackCooldown;
+        nextAttackAt = Time.time + (boss != null ? boss.AfterSpikes() : attackCooldown);
+        if (boss != null) animator.speed = 1;
     }
 
     public void ReceiveHit(DamageInfo info)
     {
-        if (health.IsDead || state == State.Dead) return;
+        if (armored || health.IsDead || state == State.Dead) return;
         if (info.knockbackForce <= 0)
             body.AddForce(((Vector2)transform.position - info.sourcePosition).normalized * (receivedKnockback * localGravity.KnockbackFactor), ForceMode2D.Impulse);
         if (Time.time < nextHurtAt || spikesActive) return;
+        StartHurt();
+    }
+
+    private void StartHurt()
+    {
         nextHurtAt = Time.time + hurtLockDuration;
         RetractSpikes();
         state = State.Hurt;
@@ -170,6 +209,7 @@ public class ShadowSlimeCombat : MonoBehaviour
     {
         if (state == State.Dead) return;
         state = State.Dead;
+        if (boss != null) animator.speed = 1;
         RetractSpikes();
         walker.enabled = false;
         foreach (Collider2D collider in GetComponentsInChildren<Collider2D>()) collider.enabled = false;
@@ -182,7 +222,13 @@ public class ShadowSlimeCombat : MonoBehaviour
         animator.Update(0);
     }
 
-    public void FinishDeath() { if (state == State.Dead) Destroy(gameObject); }
+    public event System.Action DeathAnimationFinished;
+    public void FinishDeath()
+    {
+        if (state != State.Dead) return;
+        DeathAnimationFinished?.Invoke();
+        Destroy(gameObject);
+    }
     private void OnDisable()
     {
         localGravity.DirectionChanged -= AlignWithGravity;
