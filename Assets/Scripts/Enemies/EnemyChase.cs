@@ -52,6 +52,8 @@ public class EnemyChase : MonoBehaviour
 
         Vector2 target = grid.CellToWorld(path[waypointIndex]);
         Vector2 next = Vector2.MoveTowards(rb.position, target, speed * Time.fixedDeltaTime);
+        Vector2 step = next - rb.position;
+        next = rb.position + step.normalized * enemy.MotionGuard.ClearTravel(step.normalized,step.magnitude);
         rb.MovePosition(next);
 
         if (Vector2.Distance(next, target) < 0.05f)
