@@ -35,9 +35,12 @@ namespace GravityRoguelike.UI
             StageRoomType.Boss => "B", StageRoomType.Exit => "X", _ => "",
         };
 
+        // With the key, the exit is revealed on the map.
+        private bool Revealed(StageRoom room) => demo.HasVisited(room) || (room.Type == StageRoomType.Exit && demo.HasKey);
+
         private bool Known(StageRoom room)
         {
-            if (demo.HasVisited(room)) return true;
+            if (Revealed(room)) return true;
             foreach (var direction in room.Links())
                 if (demo.HasVisited(room.Neighbor(direction))) return true;
             return false;
@@ -88,7 +91,7 @@ namespace GravityRoguelike.UI
             {
                 if (!Known(room)) continue;
                 var r = CellRect(room.Cell);
-                bool visited = demo.HasVisited(room);
+                bool visited = Revealed(room);
                 Color color = visited ? ColorOf(room.Type) : new Color(.35f, .3f, .45f);
                 if (room == here)
                 {
@@ -103,6 +106,11 @@ namespace GravityRoguelike.UI
             }
             GUI.color = new Color(.85f, .65f, 1f);
             GUI.Label(new Rect(panel.x, panel.yMax - 24, panel.width, 22), "Raum " + demo.CurrentRoomLabel, letters);
+            if (demo.HasKey)
+            {
+                GUI.color = new Color(1f, .85f, .3f);
+                GUI.Label(new Rect(panel.x, panel.yMax, panel.width, 22), "Schlüssel", letters);
+            }
             GUI.color = Color.white;
             GUI.matrix = previous;
         }

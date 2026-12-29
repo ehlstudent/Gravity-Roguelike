@@ -14,7 +14,7 @@ namespace GravityRoguelike.UI
         private readonly Text[] captions = new Text[ProceduralGameplayDemo.MaxPortals + 1];
         private readonly Text[] markers = new Text[ProceduralGameplayDemo.MaxPortals + 1];
         private Text label, returnLabel;
-        private (string room, int kills, bool locked, bool complete, EncounterType type)? lastObjective;
+        private (string room, int kills, bool locked, bool complete, EncounterType type, bool key, bool keyHere)? lastObjective;
         private Canvas canvas;
 
         private void Awake()
@@ -99,17 +99,20 @@ namespace GravityRoguelike.UI
             panel.anchoredPosition = new Vector2(0, -top);
             var type = demo.IsHardRoom ? EncounterType.Hard : demo.IsMerchantRoom ? EncounterType.Merchant
                 : boss ? EncounterType.Boss : exitRoom ? EncounterType.Exit : EncounterType.Normal;
-            var state = (demo.CurrentRoomLabel, demo.RemainingRoomKills, locked, demo.LevelComplete, type);
+            var state = (demo.CurrentRoomLabel, demo.RemainingRoomKills, locked, demo.LevelComplete, type, demo.HasKey, demo.KeyInRoom);
             if (lastObjective != state)
             {
                 lastObjective = state;
                 string objective = demo.LevelComplete ? "Stage abgeschlossen"
                     : locked ? boss ? "Besiege den Boss" : $"Noch {demo.RemainingRoomKills} Gegner"
-                    : exitRoom ? "Ziel freigeschaltet" : "Portal wählen [Y]";
+                    : demo.KeyInRoom ? "Schlüssel aufheben"
+                    : exitRoom ? demo.HasKey ? "Ziel freigeschaltet" : "Schlüssel fehlt (Boss besiegen)"
+                    : "Portal wählen [Y]";
                 string mode = demo.IsHardRoom ? " · Schwer" : demo.IsMerchantRoom ? " · Händler" : boss ? " · Boss"
                     : exitRoom ? " · Ausgang" : "";
                 label.text = $"Raum {demo.CurrentRoomLabel}{mode}  |  {objective}";
-                label.color = locked ? new Color(1f, .55f, .5f) : new Color(.85f, .65f, 1f);
+                label.color = locked || (exitRoom && !demo.HasKey) ? new Color(1f, .55f, .5f)
+                    : demo.KeyInRoom ? new Color(1f, .85f, .3f) : new Color(.85f, .65f, 1f);
             }
             returnLabel.enabled = false;
             Camera camera = Camera.main;
@@ -119,7 +122,7 @@ namespace GravityRoguelike.UI
             var slots = new int[arrows.Length];
             for (int i = 0; i < doors && count < slots.Length; i++)
                 if (!demo.PortalAt(i).Locked) slots[count++] = i;
-            if (exitRoom && !locked && !demo.LevelComplete && camera != null && count < slots.Length) slots[count++] = -1;
+            if (exitRoom && !locked && demo.HasKey && !demo.LevelComplete && camera != null && count < slots.Length) slots[count++] = -1;
             Vector3 from = count > 0 ? camera.WorldToScreenPoint(demo.PlayerPosition) : default;
             for (int i = 0; i < arrows.Length; i++)
             {

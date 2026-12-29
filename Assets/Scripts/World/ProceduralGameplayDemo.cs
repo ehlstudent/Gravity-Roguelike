@@ -179,9 +179,16 @@ namespace GravityRoguelike.World
             public int Kills;
             public readonly HashSet<Enemy> Survivors = new HashSet<Enemy>();
             public VoidBatBoss Boss;
+            /// <summary>The stage key, dropped by the boss and not yet collected.</summary>
+            public StageKey Key;
         }
 
         private RoomOption[] rooms;
+        private bool hasKey;
+        /// <summary>The boss key was collected: the stage goal can open.</summary>
+        public bool HasKey => hasKey;
+        /// <summary>A dropped key is lying in the current room.</summary>
+        public bool KeyInRoom => current?.Key != null;
         private StageLayout layout;
         private readonly Portal[] exits = new Portal[MaxPortals];
         private HashSet<Enemy> tracked => current.Survivors;
@@ -703,6 +710,7 @@ namespace GravityRoguelike.World
                 goal.transform.position = room.GoalPosition;
                 goal.ResetGoal();
             }
+            if (room.Key != null) room.Key.gameObject.SetActive(true);
             economy?.Enter(room.Node.Id, IsMerchantRoom);
             if (IsMerchantRoom) shop.Arrive();
             else if (room.Visited)
@@ -746,7 +754,8 @@ namespace GravityRoguelike.World
         {
             if (!playing || current == null) return;
             bool locked = CurrentExitLocked;
-            if (IsExitRoom) goal.SetLocked(locked);
+            // The goal also needs the boss key; the doors of the exit room do not.
+            if (IsExitRoom) goal.SetLocked(locked || !hasKey);
             for (int i = 0; i < current.Targets.Length; i++)
             {
                 var target = rooms[current.Targets[i].Id];
@@ -770,6 +779,11 @@ namespace GravityRoguelike.World
         {
             foreach (var enemy in tracked) PauseEnemy(enemy);
             if (!bossDefeated) PauseEnemy(boss);
+            if (current.Key != null)
+            {
+                current.Key.ReturnHome();
+                current.Key.gameObject.SetActive(false);
+            }
         }
 
         private void ClearEncounter()
@@ -786,6 +800,12 @@ namespace GravityRoguelike.World
                     room.Survivors.Clear();
                     room.Kills = 0;
                     room.Visited = room.Defeated = false;
+                    if (room.Key != null)
+                    {
+                        room.Key.gameObject.SetActive(false);
+                        Destroy(room.Key.gameObject);
+                        room.Key = null;
+                    }
                     if (room.Boss == null) continue;
                     room.Boss.Died -= OnBossDied;
                     room.Boss.gameObject.SetActive(false);
@@ -793,6 +813,7 @@ namespace GravityRoguelike.World
                     room.Boss = null;
                 }
             boss = null;
+            hasKey = false;
             if (enemySpawner != null) enemySpawner.Clear();
             foreach (var exit in exits) if (exit != null) exit.gameObject.SetActive(false);
         }
@@ -846,6 +867,18 @@ namespace GravityRoguelike.World
         {
             if (defeated != boss) return;
             current.Defeated = true;
+            // The key appears where the boss started: a verified, reachable spot in its room.
+            if (!hasKey && current.Key == null)
+                current.Key = StageKey.Spawn(transform, current.BossSpawn, OnKeyCollected);
+            UpdateRoomExit();
+        }
+
+        private void OnKeyCollected(StageKey collected)
+        {
+            hasKey = true;
+            if (rooms != null)
+                foreach (var room in rooms)
+                    if (room != null && room.Key == collected) room.Key = null;
             UpdateRoomExit();
         }
 
@@ -883,7 +916,7 @@ namespace GravityRoguelike.World
             {
                 string objective = IsMerchantRoom ? "Trade, then choose a portal" : IsCurrentBossRoom && !bossDefeated ? "Defeat the Void Bat"
                     : CurrentExitLocked ? $"Enemies defeated: {kills}/{Quota(current.Type)}"
-                    : IsExitRoom ? "Reach the green goal" : "Choose a portal with Y";
+                    : IsExitRoom ? hasKey ? "Reach the green goal" : "Goal needs the boss key" : "Choose a portal with Y";
                 stage = goal.Complete ? "LEVEL COMPLETE" : $"Room {CurrentRoomLabel} — {current.Type}: {objective}";
                 if (!goal.Complete) stage += routeHint;
             }
