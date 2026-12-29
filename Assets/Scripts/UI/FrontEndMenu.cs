@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using GravityRoguelike.Audio;
 using GravityRoguelike.Run;
 using GravityRoguelike.Economy;
 using UnityEngine;
@@ -13,7 +14,7 @@ namespace GravityRoguelike.UI
     /// <summary>Front end for MainMenuDemo. Returning to the tavern preserves the current run.</summary>
     public class FrontEndMenu : MonoBehaviour
     {
-        public enum Screen { Hidden, Start, Main, Shop, Pause, Death }
+        public enum Screen { Hidden, Start, Main, Shop, Pause, Death, Audio }
         [SerializeField, Min(0.1f)] private float deathFadeDuration = 2f;
         private float deathElapsed;
         private bool deathButtonsShown;
@@ -85,7 +86,7 @@ namespace GravityRoguelike.UI
                 var child = page.GetChild(i);
                 if (child != background.transform) { child.gameObject.SetActive(false); Destroy(child.gameObject); }
             }
-            bool pause = screen == Screen.Pause || screen == Screen.Death;
+            bool pause = screen == Screen.Pause || screen == Screen.Death || screen == Screen.Audio;
             page.parent.GetComponent<Image>().enabled = !pause;
             background.gameObject.SetActive(!pause);
             shade.color = new Color(0, 0, 0, pause ? 0.72f : 0);
@@ -118,14 +119,24 @@ namespace GravityRoguelike.UI
                 Label("YOU DIED", .5f, .66f, 80, new Color(.8f, .12f, .16f));
                 shade.color = new Color(0, 0, 0, .35f);
             }
+            else if (screen == Screen.Audio)
+            {
+                Label("AUDIO", .5f, .72f, 56, Color.white);
+                VolumeSlider("Gesamt", AudioCategory.Master, .60f);
+                VolumeSlider("Effekte", AudioCategory.SFX, .51f);
+                VolumeSlider("Ambiente", AudioCategory.Ambient, .42f);
+                VolumeSlider("Menü", AudioCategory.UI, .33f);
+                Button("Zurück", .5f, .20f, () => Show(Screen.Pause));
+            }
             else if (pause)
             {
                 Label("PAUSE", .5f, .67f, 56, Color.white);
-                Button("Weiterspielen", .5f, .51f, Play);
-                Button("Zum Hauptmenü", .5f, .39f, () => Show(Screen.Main));
+                Button("Weiterspielen", .5f, .53f, Play);
+                Button("Zum Hauptmenü", .5f, .42f, () => Show(Screen.Main));
+                Button("Audio", .5f, .31f, () => Show(Screen.Audio));
                 var gravity = GravityRotator.Instance;
                 if (gravity != null)
-                    Button("Reduce Motion: " + (gravity.ReduceMotion ? "An" : "Aus"), .5f, .27f, () =>
+                    Button("Reduce Motion: " + (gravity.ReduceMotion ? "An" : "Aus"), .5f, .20f, () =>
                     {
                         gravity.ReduceMotion = !gravity.ReduceMotion;
                         Show(Screen.Pause);
@@ -234,6 +245,7 @@ namespace GravityRoguelike.UI
             if (!IsOpen) TryPause();
             else if (CurrentScreen == Screen.Pause) Play();
             else if (CurrentScreen == Screen.Shop) Show(Screen.Main);
+            else if (CurrentScreen == Screen.Audio) Show(Screen.Pause);
         }
 
         private void LateUpdate() { if (holdsPause) Time.timeScale = 0; }
@@ -307,6 +319,45 @@ namespace GravityRoguelike.UI
             text.resizeTextForBestFit = true; text.resizeTextMinSize = 14; text.resizeTextMaxSize = 28;
             if (EventSystem.current != null && page.GetComponentsInChildren<Button>().Length == 1)
                 EventSystem.current.SetSelectedGameObject(button.gameObject);
+        }
+
+        /// <summary>Caption on the left, 0-100 % slider on the right; saves instantly.</summary>
+        private void VolumeSlider(string caption, AudioCategory category, float y)
+        {
+            Label(caption, .36f, y, 30, new Color(1, .88f, .65f), .16f, .07f);
+            var rect = Area(caption + " Slider", .56f, y, .26f, .035f);
+            var back = rect.gameObject.AddComponent<Image>();
+            back.color = new Color(.12f, .05f, .18f);
+            var fillArea = Rect("Fill Area", rect);
+            Stretch(fillArea);
+            var fill = Rect("Fill", fillArea);
+            Stretch(fill);
+            fill.gameObject.AddComponent<Image>().color = new Color(.55f, .32f, .70f);
+            var handleArea = Rect("Handle Area", rect);
+            Stretch(handleArea);
+            var handle = Rect("Handle", handleArea);
+            handle.sizeDelta = new Vector2(22, 0);
+            handle.anchorMin = new Vector2(0, -.4f); handle.anchorMax = new Vector2(0, 1.4f);
+            var knob = handle.gameObject.AddComponent<Image>();
+            knob.color = new Color(1, .88f, .65f);
+            var value = Rect("Value", rect);
+            value.anchorMin = new Vector2(1.03f, -.6f); value.anchorMax = new Vector2(1.25f, 1.6f);
+            value.offsetMin = value.offsetMax = Vector2.zero;
+            var valueText = value.gameObject.AddComponent<Text>();
+            valueText.font = font; valueText.fontSize = 26; valueText.color = Color.white;
+            valueText.alignment = TextAnchor.MiddleLeft; valueText.raycastTarget = false;
+            var slider = rect.gameObject.AddComponent<Slider>();
+            slider.fillRect = fill;
+            slider.handleRect = handle;
+            slider.targetGraphic = knob;
+            slider.minValue = 0; slider.maxValue = 1;
+            slider.value = AudioManager.GetVolume(category);
+            valueText.text = Mathf.RoundToInt(slider.value * 100) + " %";
+            slider.onValueChanged.AddListener(v =>
+            {
+                AudioManager.SetVolume(category, v);
+                valueText.text = Mathf.RoundToInt(v * 100) + " %";
+            });
         }
     }
 }

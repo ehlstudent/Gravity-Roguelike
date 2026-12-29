@@ -115,6 +115,7 @@ namespace GravityRoguelike.Combat
                 {
                     beganBThisFrame = true;
                     staff.SetTrigger(CastB);
+                    GravityRoguelike.Audio.AudioManager.Play(GravityRoguelike.Audio.SoundId.MageCast, transform.position, 1f, .8f);
                 }
                 MarkAirCast();
             }
@@ -182,6 +183,7 @@ namespace GravityRoguelike.Combat
             if (MerchantShopUI.BlocksInput || RunEconomy.Current?.InMerchant == true) return;
             if (prefab == null || aimCamera == null) return;
 
+            GravityRoguelike.Audio.AudioManager.Play(GravityRoguelike.Audio.SoundId.MageCast, transform.position);
             Vector2 baseDirection = AimDirection(target);
             int count = upgrades != null ? Mathf.Max(1, upgrades.ProjectileCount) : 1;
             float spread = upgrades != null ? upgrades.SpreadAngle : 0f;

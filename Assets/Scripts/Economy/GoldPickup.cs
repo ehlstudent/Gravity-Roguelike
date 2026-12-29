@@ -1,5 +1,6 @@
 using UnityEngine;
 using GravityRoguelike.VFX;
+using GravityRoguelike.World;
 
 namespace GravityRoguelike.Economy
 {
@@ -23,7 +24,11 @@ namespace GravityRoguelike.Economy
             body = GetComponent<Rigidbody2D>();
             roomBounds=bounds; spawn=body.position;
             ground = LayerMask.GetMask("Ground");
+            // Follow the section gravity of fractured rooms (not only the global gravity),
+            // like the player and enemies do. Outside a field it falls back to Physics2D.gravity.
+            var gravity = GravityBody.Attach(body);
             Vector2 down = Physics2D.gravity.normalized;
+            if (gravity.isActiveAndEnabled) { gravity.Sample(); down = gravity.Down; }
             Vector2 side = new Vector2(-down.y,down.x);
             body.linearVelocity = -down * 2.4f + side * ((scatter-.5f)*4);
             phase = scatter*6;
@@ -61,6 +66,7 @@ namespace GravityRoguelike.Economy
             run.AddGold(amount);
             GameVfx.EnsureInstance().ShowFloatingText("+" + amount,transform.position,new Color(1,.8f,.3f));
             if (pickupSound != null) AudioSource.PlayClipAtPoint(pickupSound,transform.position);
+            else GravityRoguelike.Audio.AudioManager.Play(GravityRoguelike.Audio.SoundId.GoldPickup, transform.position);
             Remove();
         }
         void Remove() { gameObject.SetActive(false); Destroy(gameObject); }

@@ -105,7 +105,7 @@ namespace GravityRoguelike.UI
                 lastObjective = state;
                 string objective = demo.LevelComplete ? "Level abgeschlossen"
                     : locked ? boss ? "Besiege den Boss" : $"Noch {demo.RemainingRoomKills} Gegner"
-                    : final ? "Ziel freigeschaltet" : "Portal wählen [Y]";
+                    : final ? "Ziel freigeschaltet" : demo.IsMerchantRoom ? "Handeln, dann zurück [Y]" : "Portal wählen [Y]";
                 string mode = demo.IsHardRoom ? " · Schwer" : demo.IsMerchantRoom ? " · Händler" : boss ? " · Boss" : "";
                 label.text = $"Raum {demo.CurrentRoomLabel}{mode}  |  {objective}";
                 label.color = locked ? new Color(1f, .55f, .5f) : new Color(.85f, .65f, 1f);

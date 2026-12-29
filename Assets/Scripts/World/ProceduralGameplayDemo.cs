@@ -212,7 +212,7 @@ namespace GravityRoguelike.World
         public int RemainingRoomKills => current == null || IsMerchantRoom || IsCurrentBossRoom
             ? 0 : Mathf.Max(0, Quota(current.Type) - kills);
         public bool LevelComplete => goal != null && goal.Complete;
-        public bool CurrentExitLocked => CurrentRoomIndex == RoomCount - 1 ? goal.Locked : ChoiceCount == 0;
+        public bool CurrentExitLocked => !IsMerchantRoom && (CurrentRoomIndex == RoomCount - 1 ? goal.Locked : ChoiceCount == 0);
         public Vector3 CurrentExitPosition => current.Exits[0];
         public Vector3 PlayerPosition => player.transform.position;
         public float PlayerRoomDepth01 => player != null && player.isActiveAndEnabled ? player.RoomDepth01 : 0f;
@@ -496,17 +496,14 @@ namespace GravityRoguelike.World
             var option = new RoomOption { Room = room, Type = type, Exits = new Vector2[count] };
             if (type == EncounterType.Merchant)
             {
+                // Side room: the arrival portal is the only portal. Leaving returns to the previous
+                // room, whose portals stay open, so the merchant never replaces a combat choice.
                 var bounds = MerchantRoomTemplate.Bounds(room);
                 var start = bounds.min + new Vector2Int(2, 1);
                 if (!clearance.TryGroundedSpawn(room, start, box, out option.Spawn)) return null;
-                for (int i = 0; i < count; i++)
-                {
-                    var end = new Vector2Int(bounds.xMax - 2 - 2 * i, start.y);
-                    var path = new[] { new PlayerState(start, GravityDirection.Down), new PlayerState(end, GravityDirection.Down) };
-                    if (!clearance.Accept(room, path, box, marker)) return null;
-                    option.Exits[i] = clearance.Center(room, end);
-                    option.Leg = new GravityEndpointPlacementResult { Start = start, Goal = end, Path = path };
-                }
+                var stay = new[] { new PlayerState(start, GravityDirection.Down) };
+                option.Exits = new[] { option.Spawn };
+                option.Leg = new GravityEndpointPlacementResult { Start = start, Goal = start, Path = stay };
                 return option;
             }
 
@@ -651,8 +648,8 @@ namespace GravityRoguelike.World
             if (depth > 0)
             {
                 returnPortal.transform.position = room.Spawn;
-                returnPortal.PrepareChoice(EncounterType.Normal, options[depth - 1][run.PreviousOption].Departure);
-                returnPortal.GetComponent<SpriteRenderer>().color = Color.cyan;
+                var previous = options[depth - 1][run.PreviousOption];
+                returnPortal.PrepareChoice(previous.Type, previous.Departure);
             }
             returnPortal.gameObject.SetActive(depth > 0);
             economy?.Enter(depth, IsMerchantRoom);
@@ -695,6 +692,7 @@ namespace GravityRoguelike.World
         {
             if (!playing) return;
             bool locked = IsCurrentBossRoom ? !bossDefeated : !IsMerchantRoom && RemainingRoomKills > 0;
+            if (IsMerchantRoom) return; // only the return portal; no onward choices here
             if (CurrentRoomIndex == RoomCount - 1)
             {
                 goal.SetLocked(locked);
