@@ -27,11 +27,23 @@ public abstract class Enemy : MonoBehaviour
 
     // Room, loot or UI can subscribe to learn about deaths
     public event Action<Enemy> Died;
+    internal event Action<Enemy> Retired;
+    internal EmbeddedRescue MotionGuard { get; private set; }
+    internal bool RetireFromRoom()
+    {
+        if (Retired == null) return false;
+        Retired.Invoke(this);
+        gameObject.SetActive(false);
+        return true;
+    }
+
+    internal void Recoil(Vector2 impulse, bool replace) => MotionGuard.Impulse(impulse,replace);
     
     // Receives the scene references right after spawning, then lets the subclass react.
     public void Init(RoomGrid grid, Transform playerTransform)
     {
         roomGrid = grid;
+        MotionGuard.Bind(grid);
         player = playerTransform;
         OnInitialized();
     }
@@ -48,6 +60,8 @@ public abstract class Enemy : MonoBehaviour
         rb = GetComponent<Rigidbody2D>();
         localGravity = GravityBody.Attach(rb);
         health = GetComponent<Health>();
+        MotionGuard = GetComponent<EmbeddedRescue>();
+        if (MotionGuard == null) MotionGuard = gameObject.AddComponent<EmbeddedRescue>();
         if (GetComponent<GravityRoguelike.UI.EnemyHealthBar>() == null)
             gameObject.AddComponent<GravityRoguelike.UI.EnemyHealthBar>();
         health.Damaged += HandleDamaged;
@@ -83,8 +97,7 @@ public abstract class Enemy : MonoBehaviour
         if (info.knockbackForce <= 0f || rb.bodyType != RigidbodyType2D.Dynamic) return;
 
         Vector2 direction = ((Vector2)transform.position - info.sourcePosition).normalized;
-        rb.linearVelocity = Vector2.zero;   // cancel motion so the push is consistent
-        rb.AddForce(direction * (info.knockbackForce * localGravity.KnockbackFactor), ForceMode2D.Impulse);
+        Recoil(direction * (info.knockbackForce * localGravity.KnockbackFactor), true);
     }
 
     // Hook for subclasses (wake up, flash, sound). Empty by default

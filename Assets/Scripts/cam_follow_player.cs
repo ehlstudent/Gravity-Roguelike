@@ -12,6 +12,14 @@ public class CameraFollow2D : MonoBehaviour
     [SerializeField] private float rotationSmoothTime = 0.15f; // how long the room turn takes, roughly
 
     private Vector3 velocity;
+    [Header("Fall framing")]
+    [SerializeField, Min(0)] private float lookAheadSeconds = .22f;
+    [SerializeField, Min(0)] private float maxLookAhead = 3f;
+    [SerializeField, Range(0,.45f)] private float safeMargin = .2f;
+    [SerializeField, Min(.01f)] private float fallingDamping = .065f;
+    [SerializeField, Min(.01f)] private float lookAheadDamping = .18f;
+    private Rigidbody2D targetBody;
+    private Vector2 lead, leadVelocity;
     private GravityBody followedBody;
 
     private float TargetAngle()
@@ -60,14 +68,15 @@ public class CameraFollow2D : MonoBehaviour
 
     private Vector3 Framed(Vector3 desired)
     {
-        if (!room.HasValue || view == null || !view.orthographic) return desired;
+        if (view == null || !view.orthographic) return desired;
         float height = view.orthographicSize, width = height * view.aspect;
         float c = Mathf.Abs(transform.right.x), s = Mathf.Abs(transform.right.y);
-        Vector2 center = ClampCenter(room.Value, desired, new Vector2(c * width + s * height, s * width + c * height));
-        // Keep the player visible near corners even halfway through a gravity turn.
+        Vector2 center = room.HasValue ? ClampCenter(room.Value, desired, new Vector2(c * width + s * height, s * width + c * height)) : (Vector2)desired;
+        // Project onto the player-safe region after room clamping, including mid-turn.
         Vector3 relative = Quaternion.Inverse(transform.rotation) * (new Vector3(center.x, center.y, desired.z) - target.position);
-        relative.x = Mathf.Clamp(relative.x, -width * .84f, width * .84f);
-        relative.y = Mathf.Clamp(relative.y, -height * .84f, height * .84f);
+        float safe = 1f - 2f * safeMargin;
+        relative.x = Mathf.Clamp(relative.x, -width * safe, width * safe);
+        relative.y = Mathf.Clamp(relative.y, -height * safe, height * safe);
         return target.position + transform.rotation * relative;
     }
 
@@ -75,7 +84,10 @@ public class CameraFollow2D : MonoBehaviour
     public void SetTarget(Transform newTarget, bool snap = false)
     {
         target = newTarget;
-        followedBody = null;
+        followedBody = target != null ? target.GetComponent<GravityBody>() : null;
+        targetBody = target != null ? target.GetComponent<Rigidbody2D>() : null;
+        lead = leadVelocity = Vector2.zero;
+        view = GetComponent<Camera>();
         if (!snap || target == null) return;
         angleVelocity = 0f;
         if (rotateWithGravity)
@@ -88,6 +100,7 @@ public class CameraFollow2D : MonoBehaviour
     {
         reveal = Mathf.Max(0f, reveal - Time.unscaledDeltaTime);
         if (target == null || Time.deltaTime <= 0f) return;
+        if (view == null) SetTarget(target);
 
         if (rotateWithGravity)
         {
@@ -99,8 +112,16 @@ public class CameraFollow2D : MonoBehaviour
         // LateUpdate runs after the player has moved, which avoids camera jitter.
         // The offset turns with the camera, so "above the player" stays above on screen.
         Vector3 targetPosition = target.position + transform.rotation * offset;
-        transform.position = room.HasValue
-            ? Framed(Vector3.SmoothDamp(transform.position, Framed(targetPosition), ref velocity, smoothTime))
-            : targetPosition;
+        Vector2 down = followedBody != null ? followedBody.Down : Physics2D.gravity.normalized;
+        float falling = targetBody != null ? Mathf.Max(0,Vector2.Dot(targetBody.linearVelocity,down)) : 0;
+        float distance = Mathf.Min(maxLookAhead,falling * lookAheadSeconds);
+        bool reduced = GravityRotator.Instance != null && GravityRotator.Instance.ReduceMotion;
+        lead = Vector2.SmoothDamp(lead,down*distance,ref leadVelocity,
+            reduced ? Mathf.Max(lookAheadDamping,smoothTime)*2 : lookAheadDamping);
+        float weight = maxLookAhead > 0 ? distance/maxLookAhead : 0;
+        float damping = Mathf.Lerp(smoothTime,Mathf.Min(smoothTime,fallingDamping),weight);
+        Vector3 desired = Framed(targetPosition+(Vector3)lead);
+        Vector3 next = room.HasValue ? Vector3.SmoothDamp(transform.position,desired,ref velocity,damping) : desired;
+        transform.position = Framed(next);
     }
 }

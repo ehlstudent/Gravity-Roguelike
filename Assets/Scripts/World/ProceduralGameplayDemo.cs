@@ -638,17 +638,14 @@ namespace GravityRoguelike.World
                 ExitConfigs = new int[count], ExitGravity = new GravityDirection[count] };
             if (type == EncounterType.Merchant)
             {
+                // Side room: the arrival portal is the only portal. Leaving returns to the previous
+                // room, whose portals stay open, so the merchant never replaces a combat choice.
                 var bounds = MerchantRoomTemplate.Bounds(room);
                 var start = bounds.min + new Vector2Int(2, 1);
                 if (!clearance.TryGroundedSpawn(room, start, box, out option.Spawn)) return null;
-                for (int i = 0; i < count; i++)
-                {
-                    var end = new Vector2Int(bounds.xMax - 2 - 2 * i, start.y);
-                    var path = new[] { new PlayerState(start, GravityDirection.Down), new PlayerState(end, GravityDirection.Down) };
-                    if (!clearance.Accept(room, path, box, marker)) return null;
-                    option.Exits[i] = clearance.Center(room, end);
-                    option.Leg = new GravityEndpointPlacementResult { Start = start, Goal = end, Path = path };
-                }
+                var stay = new[] { new PlayerState(start, GravityDirection.Down) };
+                option.Exits = new[] { option.Spawn };
+                option.Leg = new GravityEndpointPlacementResult { Start = start, Goal = start, Path = stay };
                 return option;
             }
 
