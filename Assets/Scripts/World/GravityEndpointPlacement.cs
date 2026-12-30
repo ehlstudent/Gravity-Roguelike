@@ -19,6 +19,8 @@ namespace GravityRoguelike.World
         internal GravityReachabilitySearch.StartRoutes Routes { get; set; }
         /// <summary>Extra exits of a fractured room, besides Goal; each has its own replayed route.</summary>
         internal IReadOnlyList<Vector2Int> AlternativeGoals { get; set; }
+        /// <summary>Fractured rooms: section configuration when standing at Goal (index 0) and at each alternative.</summary>
+        internal IReadOnlyList<int> GoalConfigurations { get; set; }
         public string FailureReason { get; internal set; }
     }
 

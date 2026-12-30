@@ -19,8 +19,9 @@ namespace GravityRoguelike.World.Visuals
 
         internal void Sample(ProceduralGameplayDemo run, bool reduced, float dt)
         {
-            int last = ProceduralGameplayDemo.RoomCount - 1;
-            int index = run != null ? run.CurrentRoomIndex : 0;
+            // Stage maze: progress is the door distance from the start; the exit room counts as the end.
+            int last = run != null ? run.StageDepthSteps : 1;
+            int index = run != null ? (run.IsExitRoom ? last : run.CurrentRoomIndex) : 0;
             float depth = run != null && run.ShowPortalObjective && !run.IsMerchantRoom && !reduced
                 ? run.PlayerRoomDepth01 : .5f;
             // Edges in this layered graph always connect adjacent depths. The local

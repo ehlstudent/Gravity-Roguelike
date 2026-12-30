@@ -10,11 +10,11 @@ namespace GravityRoguelike.UI
         private ProceduralGameplayDemo demo;
         private GameObject root;
         private RectTransform panel;
-        private readonly RectTransform[] arrows = new RectTransform[PortalRun.MaxChoices];
-        private readonly Text[] captions = new Text[PortalRun.MaxChoices];
-        private readonly Text[] markers = new Text[PortalRun.MaxChoices];
+        private readonly RectTransform[] arrows = new RectTransform[ProceduralGameplayDemo.MaxPortals + 1];
+        private readonly Text[] captions = new Text[ProceduralGameplayDemo.MaxPortals + 1];
+        private readonly Text[] markers = new Text[ProceduralGameplayDemo.MaxPortals + 1];
         private Text label, returnLabel;
-        private (string room, int kills, bool locked, bool complete, EncounterType type)? lastObjective;
+        private (string room, int kills, bool locked, bool complete, EncounterType type, bool key, bool keyHere)? lastObjective;
         private Canvas canvas;
 
         private void Awake()
@@ -93,34 +93,36 @@ namespace GravityRoguelike.UI
             if (!visible) return;
             bool boss = demo.IsCurrentBossRoom;
             bool locked = demo.CurrentExitLocked;
-            bool final = demo.CurrentRoomIndex == ProceduralGameplayDemo.RoomCount - 1;
+            bool exitRoom = demo.IsExitRoom;
             // The boss health bar uses physical screen pixels; reserve its full height.
             float top = boss && demo.Boss != null && demo.Boss.EncounterActive ? 84f / canvas.scaleFactor : 20f;
             panel.anchoredPosition = new Vector2(0, -top);
             var type = demo.IsHardRoom ? EncounterType.Hard : demo.IsMerchantRoom ? EncounterType.Merchant
-                : boss ? EncounterType.Boss : EncounterType.Normal;
-            var state = (demo.CurrentRoomLabel, demo.RemainingRoomKills, locked, demo.LevelComplete, type);
+                : boss ? EncounterType.Boss : exitRoom ? EncounterType.Exit : EncounterType.Normal;
+            var state = (demo.CurrentRoomLabel, demo.RemainingRoomKills, locked, demo.LevelComplete, type, demo.HasKey, demo.KeyInRoom);
             if (lastObjective != state)
             {
                 lastObjective = state;
-                string objective = demo.LevelComplete ? "Level abgeschlossen"
+                string objective = demo.LevelComplete ? "Stage abgeschlossen"
                     : locked ? boss ? "Besiege den Boss" : $"Noch {demo.RemainingRoomKills} Gegner"
-                    : final ? "Ziel freigeschaltet" : demo.IsMerchantRoom ? "Handeln, dann zurück [Y]" : "Portal wählen [Y]";
-                string mode = demo.IsHardRoom ? " · Schwer" : demo.IsMerchantRoom ? " · Händler" : boss ? " · Boss" : "";
+                    : demo.KeyInRoom ? "Schlüssel aufheben"
+                    : exitRoom ? demo.HasKey ? "Ziel freigeschaltet" : "Schlüssel fehlt (Boss besiegen)"
+                    : "Portal wählen [Y]";
+                string mode = demo.IsHardRoom ? " · Schwer" : demo.IsMerchantRoom ? " · Händler" : boss ? " · Boss"
+                    : exitRoom ? " · Ausgang" : "";
                 label.text = $"Raum {demo.CurrentRoomLabel}{mode}  |  {objective}";
-                label.color = locked ? new Color(1f, .55f, .5f) : new Color(.85f, .65f, 1f);
+                label.color = locked || (exitRoom && !demo.HasKey) ? new Color(1f, .55f, .5f)
+                    : demo.KeyInRoom ? new Color(1f, .85f, .3f) : new Color(.85f, .65f, 1f);
             }
+            returnLabel.enabled = false;
             Camera camera = Camera.main;
-            if (camera != null && demo.CurrentRoomIndex > 0 && !demo.LevelComplete)
-            {
-                var point = camera.WorldToScreenPoint(demo.ReturnPortal.transform.position);
-                returnLabel.enabled = point.z > 0 && camera.pixelRect.Contains(point);
-                returnLabel.text = demo.CanReturn ? "Zurück [Y]" : "Zurück";
-                float gap = camera.pixelHeight * .35f / camera.orthographicSize + 20f * canvas.scaleFactor;
-                returnLabel.transform.position = new Vector3(point.x, point.y + (point.y > Screen.height - gap - 110f * canvas.scaleFactor ? -gap : gap), 0);
-            }
-            else returnLabel.enabled = false;
-            int count = locked || demo.LevelComplete || camera == null ? 0 : final ? 1 : demo.ChoiceCount;
+            // Slots: every open door, plus the goal in an unlocked exit room.
+            int doors = demo.LevelComplete || camera == null ? 0 : demo.PortalCount;
+            int count = 0;
+            var slots = new int[arrows.Length];
+            for (int i = 0; i < doors && count < slots.Length; i++)
+                if (demo.PortalAt(i).gameObject.activeSelf && !demo.PortalAt(i).Locked) slots[count++] = i;
+            if (exitRoom && !locked && demo.HasKey && !demo.LevelComplete && camera != null && count < slots.Length) slots[count++] = -1;
             Vector3 from = count > 0 ? camera.WorldToScreenPoint(demo.PlayerPosition) : default;
             for (int i = 0; i < arrows.Length; i++)
             {
@@ -132,17 +134,18 @@ namespace GravityRoguelike.UI
                     markers[i].enabled = false;
                     continue;
                 }
+                bool goalSlot = slots[i] < 0;
                 slot.anchoredPosition = new Vector2((i - (count - 1) * .5f) * 156, -25);
-                Portal portal = final ? null : demo.Choice(i);
-                Color tint = final ? Color.green : portal.Tint;
-                bool near = !final && demo.CanChoose(i);
-                captions[i].text = final ? "Ziel" : portal.Caption;
+                Portal portal = goalSlot ? null : demo.PortalAt(slots[i]);
+                Color tint = goalSlot ? Color.green : portal.Tint;
+                bool near = !goalSlot && demo.CanUsePortal(slots[i]);
+                captions[i].text = goalSlot ? "Ziel" : portal.Caption;
                 captions[i].color = Color.Lerp(tint, Color.white, .35f);
                 slot.GetComponent<Image>().color = near ? Color.Lerp(Color.black, tint, .48f) : new Color(.06f, .025f, .09f, .9f);
                 arrow.GetComponent<PortalDirectionArrow>().color = tint;
-                Vector3 to = camera.WorldToScreenPoint(final ? demo.CurrentExitPosition : portal.transform.position);
+                Vector3 to = camera.WorldToScreenPoint(goalSlot ? demo.CurrentExitPosition : portal.transform.position);
                 var marker = markers[i];
-                marker.enabled = !final && to.z > 0 && camera.pixelRect.Contains(to);
+                marker.enabled = !goalSlot && to.z > 0 && camera.pixelRect.Contains(to);
                 if (marker.enabled)
                 {
                     marker.color = captions[i].color;

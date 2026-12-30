@@ -3,7 +3,8 @@ using System.Collections.Generic;
 
 namespace GravityRoguelike.World
 {
-    public enum EncounterType { Normal, Hard, Merchant, Boss }
+    // Start, Treasure and Exit are used by the stage maze (StageLayout).
+    public enum EncounterType { Normal, Hard, Merchant, Boss, Start, Treasure, Exit }
 
     // A row describes the options after clearing one room. All branches rejoin
     // at the next decision, so the number of prepared rooms grows linearly.

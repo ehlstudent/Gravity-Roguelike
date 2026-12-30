@@ -169,7 +169,8 @@ namespace GravityRoguelike.World.Visuals
                 return;
             }
 
-            RoomTheme theme = ThemeFor(demo.CurrentRoomIndex);
+            // Endless stages: the theme changes every few stages and cycles through the list.
+            RoomTheme theme = ThemeForStage(demo.StageTheme);
             ApplyTints(theme);
             roomRoot = new GameObject("Room Atmosphere").transform;
             roomRoot.SetParent(transform, false);
@@ -191,6 +192,14 @@ namespace GravityRoguelike.World.Visuals
             dust = null;
             if (roomRoot != null) Destroy(roomRoot.gameObject);
             roomRoot = null;
+        }
+
+        private RoomTheme ThemeForStage(int themeIndex)
+        {
+            if (defaults == null) defaults = RoomTheme.Defaults();
+            RoomTheme[] list = themes != null && themes.Length > 0 ? themes : defaults;
+            RoomTheme theme = list[((themeIndex % list.Length) + list.Length) % list.Length];
+            return theme != null ? theme : defaults[0];
         }
 
         private RoomTheme ThemeFor(int depth)

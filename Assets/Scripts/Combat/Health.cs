@@ -48,7 +48,21 @@ namespace GravityRoguelike.Combat
 
         /// <summary>Clears the static event, which can survive between Play sessions (Reload Domain off).</summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() => AnyDamaged = null;
+        private static void ResetStatics() { AnyDamaged = null; PlayerDamageScale = 1f; }
+
+        /// <summary>
+        /// Multiplier for damage the player takes (endless stages). Always rounded down:
+        /// 1 damage stays 1 until the multiplier reaches 2 (stage 11 with +10 % per stage).
+        /// </summary>
+        public static float PlayerDamageScale { get; set; } = 1f;
+
+        /// <summary>Sets max health to the starting value times <paramref name="factor"/> and fills it (enemies, no cap).</summary>
+        public void ScaleMaxHealth(float factor)
+        {
+            if (baseMaxHealth <= 0) baseMaxHealth = maxHealth;
+            maxHealth = Mathf.Max(1, Mathf.RoundToInt(baseMaxHealth * factor));
+            CurrentHealth = MaxHealth;
+        }
 
         private int baseMaxHealth;
         private float invincibleUntil;   // Time.time until which hits are ignored
@@ -92,6 +106,9 @@ namespace GravityRoguelike.Combat
             bool playerHit = run != null && run.PlayerHealth == this;
             invincibleUntil = Time.time + invincibilityDuration + (playerHit ? run.Value(ShopEffect.Immunity) : 0f);
             if (playerHit && run.UseShield()) return false;
+            // Always rounded down, so a hit only grows by a whole point once the multiplier gets there.
+            if (playerHit && PlayerDamageScale > 1f)
+                info.amount = Mathf.Max(1, Mathf.FloorToInt(info.amount * PlayerDamageScale + .0001f));
             if (!playerHit && run?.Player != null && info.attacker != null &&
                 info.attacker.IsChildOf(run.Player.transform) && GetComponent<Enemy>() != null)
             {

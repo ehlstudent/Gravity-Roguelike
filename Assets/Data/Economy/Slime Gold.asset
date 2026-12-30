@@ -13,6 +13,6 @@ MonoBehaviour:
   m_Name: Slime Gold
   m_EditorClassIdentifier: 
   minimum: 1
-  maximum: 3
+  maximum: 2
   extraCoinChance: 0.1
   pickup: {fileID: 4396646813977449455, guid: 5421ac9688075bae843ff3a6faa66da4, type: 3}
