@@ -662,6 +662,7 @@ namespace GravityRoguelike.World
                     {
                         tracked.Add(enemy);
                         enemy.Died += OnRoomEnemyDied;
+                        enemy.Retired += OnRoomEnemyDied;
                     });
             }
             room.Visited = true;
@@ -724,7 +725,11 @@ namespace GravityRoguelike.World
                 {
                     if (room == null) continue;
                     foreach (var enemy in room.Survivors)
-                        if (enemy != null) enemy.Died -= OnRoomEnemyDied;
+                    {
+                        if (enemy == null) continue;
+                        enemy.Died -= OnRoomEnemyDied;
+                        enemy.Retired -= OnRoomEnemyDied;
+                    }
                     room.Survivors.Clear();
                     room.Kills = 0;
                     room.Visited = room.Defeated = false;
@@ -798,6 +803,7 @@ namespace GravityRoguelike.World
         {
             if (!tracked.Remove(defeated)) return;
             defeated.Died -= OnRoomEnemyDied;
+            defeated.Retired -= OnRoomEnemyDied;
             current.Kills++;
             UpdateRoomExit();
         }
@@ -812,7 +818,11 @@ namespace GravityRoguelike.World
                 {
                     if (room == null) continue;
                     foreach (var enemy in room.Survivors)
-                        if (enemy != null) enemy.Died -= OnRoomEnemyDied;
+                    {
+                        if (enemy == null) continue;
+                        enemy.Died -= OnRoomEnemyDied;
+                        enemy.Retired -= OnRoomEnemyDied;
+                    }
                     if (room.Boss != null) room.Boss.Died -= OnBossDied;
                 }
             }

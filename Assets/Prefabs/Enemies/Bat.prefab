@@ -18,6 +18,7 @@ GameObject:
   - component: {fileID: 6100001}
   - component: {fileID: 6100002}
   - component: {fileID: 6100003}
+  - component: {fileID: 6100004}
   m_Layer: 0
   m_Name: Bat
   m_TagString: Untagged
@@ -396,3 +397,19 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   table: {fileID: 11400000, guid: 5293b0eb259a59d5a0fb3f2f61a061af, type: 2}
+--- !u!114 &6100004
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2316928034236453230}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8f7eaefa5f89483eb01fc370746fc982, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  maxKnockbackSpeed: 24
+  maxKnockbackDistance: 3
+  rescueDelay: 0.3
+  probeEverySteps: 3

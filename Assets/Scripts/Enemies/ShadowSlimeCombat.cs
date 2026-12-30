@@ -148,7 +148,7 @@ public class ShadowSlimeCombat : MonoBehaviour
     {
         if (health.IsDead || state == State.Dead) return;
         if (info.knockbackForce <= 0)
-            body.AddForce(((Vector2)transform.position - info.sourcePosition).normalized * (receivedKnockback * localGravity.KnockbackFactor), ForceMode2D.Impulse);
+            walker.Recoil(((Vector2)transform.position - info.sourcePosition).normalized * (receivedKnockback * localGravity.KnockbackFactor), false);
         if (Time.time < nextHurtAt || spikesActive) return;
         nextHurtAt = Time.time + hurtLockDuration;
         RetractSpikes();

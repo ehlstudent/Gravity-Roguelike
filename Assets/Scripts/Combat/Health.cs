@@ -31,7 +31,8 @@ namespace GravityRoguelike.Combat
         public int MaxHealth => maxHealthOverride > 0 ? maxHealthOverride : maxHealth;
         public bool IsMaxHealthLocked => maxHealthOverride > 0;
         public int CurrentHealth { get; private set; }
-        public bool IsDead => CurrentHealth == 0;
+        private bool deathCommitted;
+        public bool IsDead => deathCommitted || CurrentHealth <= 0;
 
 
         // Fired after damage was applied (also for the killing hit)
@@ -69,6 +70,7 @@ namespace GravityRoguelike.Combat
                 resumeEncounter = false;
                 return;
             }
+            deathCommitted = false;
             CurrentHealth = Mathf.Max(1, MaxHealth);
             invincibleUntil = 0f;         // fresh start after re-enabling
         }
@@ -97,13 +99,20 @@ namespace GravityRoguelike.Combat
                 run.Leech();
             }
             CurrentHealth = Mathf.Max(0, CurrentHealth - info.amount);
-            Damaged?.Invoke(info);
-            AnyDamaged?.Invoke(this, info);
-
-            if (IsDead)
+            bool lethal = CurrentHealth == 0;
+            if (lethal) deathCommitted = true;
+            try
             {
-                Died?.Invoke();
-                if (deactivateOnDeath) gameObject.SetActive(false);
+                Damaged?.Invoke(info);
+                AnyDamaged?.Invoke(this, info);
+            }
+            finally
+            {
+                if (lethal)
+                {
+                    try { Died?.Invoke(); }
+                    finally { if (deactivateOnDeath) gameObject.SetActive(false); }
+                }
             }
             return true;
         }
@@ -125,7 +134,7 @@ namespace GravityRoguelike.Combat
         public bool AddMaxHealth(int amount)
         {
             if (amount <= 0) throw new ArgumentOutOfRangeException(nameof(amount));
-            if (IsMaxHealthLocked) return false;
+            if (IsDead || IsMaxHealthLocked) return false;
             if (maxHealth >= MaxHealthCap) return false;
             int added = Mathf.Min(amount, MaxHealthCap - maxHealth);
             maxHealth += added;

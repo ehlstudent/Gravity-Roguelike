@@ -228,8 +228,7 @@ public class BatEnemy : Enemy
         if (state == State.Sleep) SetState(State.Awake);
         rb.constraints = RigidbodyConstraints2D.FreezeRotation;
         // Replace the base impulse with this bat's small, tunable physical reaction.
-        rb.linearVelocity = Vector2.zero;
-        rb.AddForce(((Vector2)transform.position - info.sourcePosition).normalized * (receivedKnockback * localGravity.KnockbackFactor), ForceMode2D.Impulse);
+        Recoil(((Vector2)transform.position - info.sourcePosition).normalized * (receivedKnockback * localGravity.KnockbackFactor), true);
         bool canPlayHurt = state == State.Flying || (state == State.Attack && !projectileFired);
         if (!canPlayHurt || Time.time < nextHurtAt) return;
         nextHurtAt = Time.time + hurtLockDuration;
