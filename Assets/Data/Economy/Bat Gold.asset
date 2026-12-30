@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 83b8c0963e01b514698bb1bfefa5a8fa, type: 3}
   m_Name: Bat Gold
   m_EditorClassIdentifier: 
-  minimum: 2
-  maximum: 4
+  minimum: 1
+  maximum: 2
   extraCoinChance: 0.1
   pickup: {fileID: 4396646813977449455, guid: 5421ac9688075bae843ff3a6faa66da4, type: 3}
